@@ -31,4 +31,13 @@ brotli = "8"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 webp = "0.3"
-ravif = "0.13"
+ravif = { version = "0.13", default-features = false, features = ["threading"] }
+
+# Off by default, so that building the crate (cargo install, a Rust server's build.rs) needs no nasm.
+[features]
+# rav1e's assembly on x86-64: AVIF files are written faster (the same bytes). Needs nasm.
+avif-asm = ["ravif/asm"]
+
+# On ARM the assembly needs only the C compiler.
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+ravif = { version = "0.13", default-features = false, features = ["asm"] }

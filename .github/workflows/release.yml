@@ -3,6 +3,9 @@
 #   version ─┬─ test (ci.yml) ─┬─ package ─┬─ npm ────┬─ github
 #            └─ build ×5 ──────┘           └─ crates ─┘
 #
+# Run by hand (Actions → release → Run workflow), it does all of that up to "package" and
+# publishes nothing: try it before tagging.
+#
 # Nothing is published before every test has passed and every file of the release has
 # been made. Then: the npm packages, the crates, and a GitHub release with the
 # binaries, the VS Code extension and the DevTools extension.
@@ -15,6 +18,7 @@ name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -28,6 +32,7 @@ jobs:
         with:
           node-version: 22
       - name: The tag is the version in Cargo.toml and the packages
+        if: github.event_name == 'push'
         run: node scripts/version.mjs --check --tag "$GITHUB_REF_NAME"
 
   test:
@@ -37,6 +42,7 @@ jobs:
   build:
     needs: version
     strategy:
+      fail-fast: false # (all the platforms' errors in one run)
       matrix:
         include:
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, platform: linux-x64, exe: wingfold }
@@ -50,8 +56,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }} -p wingfold_cli
-      - run: cargo test --release --locked --target ${{ matrix.target }}
+      - name: nasm (rav1e's assembly on x86-64)
+        if: startsWith(matrix.target, 'x86_64')
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get update && sudo apt-get install -y nasm ;;
+            macOS) brew install nasm ;;
+            Windows) choco install nasm -y --no-progress && echo 'C:\Program Files\NASM' >> "$GITHUB_PATH" ;;
+          esac
+      - run: cargo build --release --locked --target ${{ matrix.target }} -p wingfold_cli --features avif-asm
+      - run: cargo test --release --locked --target ${{ matrix.target }} --workspace --features wingfold_cli/avif-asm
       - uses: actions/upload-artifact@v7
         with:
           name: wingfold-${{ matrix.platform }}
@@ -93,7 +108,9 @@ jobs:
       - name: Archives, the extensions and SHA256SUMS
         run: node scripts/release-files.mjs --bins bins --out dist-release
       - name: Release notes
-        run: node scripts/changelog.mjs --version "${GITHUB_REF_NAME#v}" > notes.md
+        run: |
+          version=$(node -p 'require("./packages/kit/package.json").version')
+          node scripts/changelog.mjs --version "$version" > notes.md
       - name: The crates, packed and built as crates.io gets them
         run: |
           node scripts/sync-crate-assets.mjs --check
@@ -109,6 +126,7 @@ jobs:
 
   npm:
     needs: package
+    if: github.event_name == 'push' # (not when run by hand; then the jobs after it do not run either)
     runs-on: ubuntu-22.04
     env:
       NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -133,6 +151,7 @@ jobs:
 
   crates:
     needs: package
+    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
     env:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}

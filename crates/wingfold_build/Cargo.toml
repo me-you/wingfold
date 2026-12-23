@@ -13,6 +13,10 @@ readme = "README.md"
 keywords.workspace = true
 categories.workspace = true
 
+[features]
+# Faster AVIF encoding on x86-64; needs nasm.
+avif-asm = ["wingfold_kit/avif-asm"]
+
 [dependencies]
 wingfold_kit = { workspace = true }
 wingfold_rs.workspace = true

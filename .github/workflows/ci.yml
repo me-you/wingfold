@@ -24,6 +24,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
+      - name: nasm (for --all-features; the test job builds without it, like cargo install)
+        run: sudo apt-get update && sudo apt-get install -y nasm
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 
   test:

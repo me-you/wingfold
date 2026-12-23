@@ -18,6 +18,8 @@ fn main() {
 
 `wingfold create my-app --rust` makes a project set up this way.
 
+The build also makes AVIF files of your images. On Intel and AMD CPUs, the `avif-asm` feature makes that faster (the files are the same); it needs [nasm](https://nasm.us) on the machine that builds: `cargo add --build wingfold_build --features avif-asm`.
+
 ## Links
 
 - [Wingfold on GitHub](https://github.com/me-you/wingfold)

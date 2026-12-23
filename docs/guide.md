@@ -1105,6 +1105,7 @@ For `<img src="/photo.jpg">` in a `.wf` whose `src` points to a JPEG, PNG or Web
 - AVIF: AVIF files of the same widths are made too. Node, Bun and Deno return AVIF at the WebP URL when the browser accepts it (`Accept: image/avif`, with `Vary: Accept`). Workers get WebP only
 - File names come from the content, so they are cached long-term (`immutable`)
 - Converted images are kept in `.wf-cache/img` next to `app/` and reused by the next build (add `.wf-cache/` to `.gitignore`). Converting a 1,600 px photo into 5 widths takes a few seconds. `wingfold kit dev` does not convert
+- Installing with Cargo on an Intel or AMD CPU: `cargo install wingfold_cli` needs no extra tools, and writes AVIF files 1.1 to 1.6 times slower than the npm package's binary (the files are the same). With [nasm](https://nasm.us) installed, `cargo install wingfold_cli --features avif-asm` is as fast. For a Rust server, set the same feature in `Cargo.toml`: `wingfold_build = { version = "0.1", features = ["avif-asm"] }`. ARM (such as Apple silicon) is fast without it. Only the build takes longer, not the pages
 - Not covered: `src` given as an expression (`src={url}`), external URLs, images with your own `srcset`, SVG and GIF
 
 Settings in `app/wf.json`:

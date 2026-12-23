@@ -22,6 +22,10 @@ path = "src/main.rs"
 name = "wf"
 path = "src/bin/wf.rs"
 
+[features]
+# Faster AVIF encoding on x86-64; needs nasm (the released binaries have it).
+avif-asm = ["wingfold_kit/avif-asm"]
+
 [dependencies]
 wingfold_syntax.workspace = true
 wingfold_convert.workspace = true

@@ -1119,6 +1119,7 @@ Tailwind は使うクラスだけを出力するので、削減の幅は小さ�
 - AVIF：同じ幅の AVIF も作り、Node・Bun・Deno はブラウザが受け取れるとき（`Accept: image/avif`）に WebP の URL で AVIF を返す（`Vary: Accept`）。Workers は WebP だけ
 - ファイル名は中身から付くので長期キャッシュ（`immutable`）
 - 変換した画像は `app/` の隣の `.wf-cache/img` に残し、次のビルドではそこから使う（`.gitignore` に `.wf-cache/` を）。変換の時間は 1,600 px の写真 1 枚・5 幅で数秒。`wingfold kit dev` では変換しない
+- Intel・AMD の CPU で Cargo から入れるとき：`cargo install wingfold_cli` は追加のツールなしで入る。AVIF への変換は npm のバイナリの 1.1〜1.6 倍の時間がかかる（できるファイルは同じ）。[nasm](https://nasm.us) を入れて `cargo install wingfold_cli --features avif-asm` とすれば同じ速さになる。Rust サーバーでは `Cargo.toml` で同じ機能を有効にする：`wingfold_build = { version = "0.1", features = ["avif-asm"] }`。ARM（Apple シリコンなど）は何もしなくても速い。長くなるのはビルドだけで、ページの表示速度は変わらない
 - 対象外：`src` が式のもの（`src={url}`）、外部の URL、`srcset` を自分で書いたもの、SVG・GIF
 
 設定は `app/wf.json`：
