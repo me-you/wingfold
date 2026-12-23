@@ -360,6 +360,38 @@ fn collect(paths: &[String]) -> Vec<std::path::PathBuf> {
     out
 }
 
+/// A folder whose build.rs calls wingfold_build: the crate of a Rust server (its app is a folder in it).
+fn is_rust_server(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join("build.rs")).is_ok_and(|t| t.contains("wingfold_build"))
+}
+
+/// The Kit apps the files belong to: the folder that holds the outermost `routes` above a file. The
+/// search ends at the project (package.json or Cargo.toml), which may itself be under a `routes`.
+fn kit_apps(files: &[PathBuf]) -> std::collections::BTreeSet<PathBuf> {
+    let mut apps = std::collections::BTreeSet::new();
+    let mut seen = std::collections::HashSet::new();
+    for f in files {
+        let Some(dir) = f
+            .canonicalize()
+            .ok()
+            .and_then(|f| f.parent().map(Path::to_path_buf))
+        else {
+            continue;
+        };
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        let app = dir
+            .ancestors()
+            .take_while(|d| !d.join("package.json").exists() && !d.join("Cargo.toml").exists())
+            .filter(|d| d.file_name().is_some_and(|n| n == "routes"))
+            .last()
+            .and_then(Path::parent);
+        apps.extend(app.map(Path::to_path_buf));
+    }
+    apps
+}
+
 /// `wingfold kit dev`: the app server it runs. Replaced on every good build, and stopped when
 /// Wingfold stops — on Ctrl+C, SIGTERM or SIGHUP (the handler below), and on Linux even when Wingfold
 /// is killed outright (the server is started with PR_SET_PDEATHSIG).
@@ -470,9 +502,7 @@ fn kit_dev_cmd(args: &[String]) -> ExitCode {
     let crate_dir = std::fs::canonicalize(&app)
         .ok()
         .and_then(|a| a.parent().map(Path::to_path_buf));
-    if let Some(dir) = crate_dir.filter(|d| {
-        std::fs::read_to_string(d.join("build.rs")).is_ok_and(|t| t.contains("wingfold_build"))
-    }) {
+    if let Some(dir) = crate_dir.filter(|d| is_rust_server(d)) {
         return rust_dev(&dir, &app, port, &reload_url, &send);
     }
 
@@ -1270,7 +1300,48 @@ fn check_cmd(args: &[String]) -> ExitCode {
         sources.insert(f.clone(), source);
     }
     if types {
-        let root = root.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+        let cwd = std::env::current_dir().unwrap_or_default();
+        let cwd = cwd.canonicalize().unwrap_or(cwd);
+        // What the apps import but `kit build` / `kit dev` write ($api.ts, $env.ts, …): a new or
+        // cloned app does not have them yet.
+        let apps = kit_apps(&files);
+        for app in &apps {
+            let rust = app.parent().is_some_and(is_rust_server);
+            let Err(problems) = wingfold_kit::generate(app, rust, wingfold_kit::GenerateFor::Check)
+            else {
+                continue;
+            };
+            for p in problems {
+                errors += 1;
+                let file = p.file.strip_prefix(&cwd).unwrap_or(&p.file).display();
+                let message = p.message.unwrap_or_default();
+                if json {
+                    records.push(serde_json::json!({ "file": file.to_string(), "line": null, "column": null, "endLine": null, "endColumn": null, "severity": "error", "code": "KIT", "message": message, "help": null, "source": "wf" }));
+                } else {
+                    eprintln!("{file}: error[KIT]: {message}");
+                }
+            }
+        }
+        // Run inside an app (app/routes): the app is the root, so `../$api.ts` is in the project.
+        let root = root.unwrap_or_else(|| {
+            apps.iter()
+                .find(|app| cwd.starts_with(app))
+                .cloned()
+                .unwrap_or(cwd)
+        });
+        // tsc's message names the module. In a Rust app, these two come from cargo.
+        let help = |file: &Path, code: &str, message: &str| {
+            let generated = code == "TS2307"
+                && ["/$api.ts'", "/$types'", "/$types.ts'"]
+                    .iter()
+                    .any(|m| message.contains(m));
+            (generated
+                && file
+                    .canonicalize()
+                    .is_ok_and(|f| f.ancestors().any(is_rust_server)))
+            .then_some("run cargo build once: it writes $api.ts and $types.ts")
+        };
+        let type_root = root.clone();
         match wingfold_types::check(
             &files,
             &wingfold_types::CheckOptions {
@@ -1286,19 +1357,26 @@ fn check_cmd(args: &[String]) -> ExitCode {
                     match (&d.file, d.wf_offset) {
                         (Some(f), Some(at)) => {
                             let source = sources.get(f).map(String::as_str).unwrap_or("");
-                            let diag = Diagnostic::error(
+                            let help = help(f, code, &d.message);
+                            let mut diag = Diagnostic::error(
                                 code,
                                 d.message,
                                 wingfold_syntax::ast::Span::new(at, at + 1),
                             );
+                            diag.help = help.map(String::from);
                             report(&mut records, &f.to_string_lossy(), source, &diag, "ts");
                         }
                         (Some(f), None) => {
                             let (l, c) = d.line_col.unwrap_or((1, 1));
+                            // tsc names it from the root it ran in.
+                            let help = help(&type_root.join(f), code, &d.message);
                             if json {
-                                records.push(serde_json::json!({ "file": f.to_string_lossy(), "line": l, "column": c, "endLine": l, "endColumn": c, "severity": "error", "code": code, "message": d.message, "help": null, "source": "ts" }));
+                                records.push(serde_json::json!({ "file": f.to_string_lossy(), "line": l, "column": c, "endLine": l, "endColumn": c, "severity": "error", "code": code, "message": d.message, "help": help, "source": "ts" }));
                             } else {
                                 eprintln!("{}:{l}:{c}: error[{code}]: {}", f.display(), d.message);
+                                if let Some(h) = help {
+                                    eprintln!("       = help: {h}");
+                                }
                             }
                         }
                         (None, _) => {

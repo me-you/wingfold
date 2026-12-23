@@ -194,7 +194,7 @@ WF501〜503 は、Svelte の記憶で書いたコード（人でも AI でも）
 
 ## 型チェック（`wingfold check --types`）
 
-`.wf` を型チェック用の TypeScript（影のファイル）に変換し、**プロジェクトにある tsc** で検査して、エラーを `.wf` の行・列に戻して表示する。TypeScript 7（ネイティブ版）と 5.9 の両方で同じ結果になることをテストしている。
+`.wf` を型チェック用の TypeScript（影のファイル）に変換し、**プロジェクトにある tsc** で検査して、エラーを `.wf` の行・列に戻して表示する。TypeScript 7（ネイティブ版）と 5.9 の両方で、同じ誤りが同じ位置に出ることをテストしている（エラーのコードは違うことがある）。Kit のアプリでは、先に生成ファイル（`app/$api.ts`・`$env.ts`・`$env.server.ts`・`$i18n.ts`）を書くので、作成直後や clone 直後でもビルドせずに検査できる。環境変数の値は要らず、`app/wf.json` の誤りはエラー（`KIT`）として表示する。Rust のサーバーでは、`$api.ts` と `$types.ts` は `cargo build` が書く。
 
 ```text
 types-fixtures/Bad.wf:11:7: error[TS2322]: Type 'number' is not assignable to type 'string'.
@@ -535,7 +535,7 @@ export const POST = endpoint({ use: [auth, rateLimit({ max: 5 })], body: NewTodo
 
 ### 型付きクライアント（`app/$api.ts`）
 
-`wingfold kit build`（と `wingfold kit dev`）は `routes/**/+server.ts` から `app/$api.ts` を書く。ページから型の付いた呼び出しでエンドポイントを使える。
+`wingfold kit build`（と `wingfold kit dev`）は `routes/**/+server.ts` から `app/$api.ts` を書く。ページから型の付いた呼び出しでエンドポイントを使える。`wingfold check --types` も同じファイルを書く。
 
 ```ts
 import { api, ApiError } from "../../$api.ts";

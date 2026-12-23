@@ -611,32 +611,78 @@ fn strip(src: &str, name: &str, imports: &[(&str, &str)]) -> Result<String, Stri
     Ok(code)
 }
 
-pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
-    let routes_dir = opts.app.join("routes");
-    // app/$env.ts and app/$env.server.ts (from wf.json "env"), and app/$api.ts: files of the app.
-    let setting = |e: String| {
-        vec![Problem {
-            file: opts.app.join("wf.json"),
-            source: String::new(),
-            diagnostics: Vec::new(),
-            message: Some(e),
-        }]
-    };
-    env::write(&opts.app, !opts.rust).map_err(setting)?;
-    // app/wf.json "i18n" and app/i18n/*.json → app/$i18n.ts, and the catalogs for the server.
-    let i18n_cfg = i18n::load(&opts.app).map_err(setting)?;
-    i18n::write(&opts.app, i18n_cfg.as_ref()).map_err(setting)?;
-    // A Rust server writes its own (from +server.rs, wingfold_build).
-    if routes_dir.is_dir() && !opts.rust {
-        api::write(&opts.app, route_path).map_err(|e| {
-            vec![Problem {
-                file: opts.app.clone(),
+/// What [`generate`] writes the files for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum GenerateFor {
+    /// `wingfold kit build` / `kit dev`: the public variables need their values. Stops at the first problem.
+    Build,
+    /// `wingfold check --types`: only the types matter (see `env::write`). Writes what it can.
+    Check,
+}
+
+/// Writes the modules an app imports but does not contain: `$env.ts`, `$env.server.ts`, `$i18n.ts`
+/// and `$api.ts`. Only what the app uses, and only when it changed. `rust`: a Rust server, whose
+/// `$api.ts` and environment come from wingfold_build. Returns the catalogs for the build.
+pub fn generate(
+    app: &Path,
+    rust: bool,
+    mode: GenerateFor,
+) -> Result<Option<i18n::I18n>, Vec<Problem>> {
+    let check = mode == GenerateFor::Check;
+    let mut problems: Vec<Problem> = Vec::new();
+    // Err: stop here. (wf.json that is not JSON fails twice with the same message: kept once.)
+    let mut failed = |file: PathBuf, message: String| -> Result<(), Vec<Problem>> {
+        if !problems
+            .iter()
+            .any(|p| p.message.as_ref() == Some(&message))
+        {
+            problems.push(Problem {
+                file,
                 source: String::new(),
                 diagnostics: Vec::new(),
-                message: Some(e),
-            }]
-        })?;
+                message: Some(message),
+            });
+        }
+        if check {
+            Ok(())
+        } else {
+            Err(std::mem::take(&mut problems))
+        }
+    };
+    let setting = app.join("wf.json");
+    // app/$env.ts and app/$env.server.ts, from wf.json "env".
+    if let Err(e) = env::write(app, !rust, check) {
+        failed(setting.clone(), e)?;
     }
+    // app/wf.json "i18n" and app/i18n/*.json → app/$i18n.ts, and the catalogs for the server.
+    let catalogs = if check {
+        i18n::read(app).map(|i| i.map(|(i, _)| i))
+    } else {
+        i18n::load(app)
+    };
+    let catalogs = match catalogs.and_then(|i| i18n::write(app, i.as_ref()).map(|()| i)) {
+        Ok(i) => i,
+        Err(e) => {
+            failed(setting, e)?;
+            None
+        }
+    };
+    // A Rust server writes its own (from +server.rs, wingfold_build).
+    if app.join("routes").is_dir() && !rust {
+        if let Err(e) = api::write(app, route_path) {
+            failed(app.to_path_buf(), e)?;
+        }
+    }
+    if problems.is_empty() {
+        Ok(catalogs)
+    } else {
+        Err(problems)
+    }
+}
+
+pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
+    let routes_dir = opts.app.join("routes");
+    let i18n_cfg = generate(&opts.app, opts.rust, GenerateFor::Build)?;
     let mut files = Vec::new();
     walk(&opts.app, &opts.app, &mut files);
     let problem = |file: &Path, message: String| Problem {

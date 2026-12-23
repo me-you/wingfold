@@ -193,7 +193,7 @@ WF501–503 keep code written from memory of Svelte (by people or AI) from compi
 
 ## Type checking (`wingfold check --types`)
 
-Each `.wf` is turned into TypeScript for type checking (a shadow file) and checked with **the project's own tsc**; errors are mapped back to `.wf` lines and columns. TypeScript 7 (native) and 5.9 are tested to give the same results.
+Each `.wf` is turned into TypeScript for type checking (a shadow file) and checked with **the project's own tsc**; errors are mapped back to `.wf` lines and columns. TypeScript 7 (native) and 5.9 are both tested: they report the same mistakes at the same positions (the code of an error can differ). In a Kit app it first writes the generated files (`app/$api.ts`, `$env.ts`, `$env.server.ts`, `$i18n.ts`), so a new or cloned app is checked without a build; environment variables need no values for it, and a mistake in `app/wf.json` is reported as an error (`KIT`). With a Rust server, `$api.ts` and `$types.ts` come from `cargo build`.
 
 ```text
 types-fixtures/Bad.wf:11:7: error[TS2322]: Type 'number' is not assignable to type 'string'.
@@ -522,7 +522,7 @@ export const POST = endpoint({ use: [auth, rateLimit({ max: 5 })], body: NewTodo
 
 ### The typed client (`app/$api.ts`)
 
-`wingfold kit build` (and `wingfold kit dev`) writes `app/$api.ts` from `routes/**/+server.ts`, so pages can call endpoints with typed calls.
+`wingfold kit build` (and `wingfold kit dev`) writes `app/$api.ts` from `routes/**/+server.ts`, so pages can call endpoints with typed calls. `wingfold check --types` writes it too.
 
 ```ts
 import { api, ApiError } from "../../$api.ts";

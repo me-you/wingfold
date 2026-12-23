@@ -17,7 +17,7 @@ Code examples marked `<!-- check: … -->` are assembled into one app and built,
 4. Take a component's children as the `children` prop (`Snippet`) and render them with `{@render children()}`. There is no `<slot>`
 5. `<title>` and `<meta>` come from `title()` and `meta()` in `+page.ts`. There is no `<svelte:head>`
 6. Code that runs in the browser (`.wf`, browser `.ts`) must not import `*.server.ts`, `hooks.ts`, `+page.ts` and the like (`import type` is fine). The build stops
-7. `$api.ts`, `$env.ts`, `$env.server.ts` and `$i18n.ts` are written by the build. Do not edit them
+7. `$api.ts`, `$env.ts`, `$env.server.ts` and `$i18n.ts` are written by `wingfold kit build`, `wingfold kit dev` and `wingfold check --types`. Do not edit them
 8. Check what you wrote: `wingfold check <dir> --types --json` reports 0 errors, and `wingfold kit build <app> --out dist` succeeds
 9. Tests and scripts that send POST requests add an `Origin` header (form posts from other sites are refused with 403 by default)
 10. Fix errors (`WF0xx`, `WF1xx`, `WF4xx`, `WF5xx`, `TS…`) and warnings (`WF301` and the like). `WF201`–`WF204` (a value runs in JS instead of WASM) are performance notes, shown by `wingfold check` only with `--perf`. The code works without fixing them
@@ -200,7 +200,7 @@ app/
     api/notes/+server.ts         an API (export const GET / POST / …)
     chat/[room]/+socket.ts       a WebSocket (export default socket(…))
     (group)/…                    folders in ( ) are not part of the URL
-  $api.ts $env.ts $env.server.ts $i18n.ts   ← written by the build (do not edit)
+  $api.ts $env.ts $env.server.ts $i18n.ts   ← written by build, dev and check --types (do not edit)
 ```
 
 `+page.ts`, `+layout.ts`, `+server.ts`, `+socket.ts`, `+middleware.ts`, `hooks.ts` and `*.server.ts` run only on the server.
@@ -544,7 +544,7 @@ test("a component", async () => {
 - `redirect()` and `error()` throw. No `return` is needed (wrapped in `try`, they do not stop)
 - `ctx.cookies.set` works from `load`, actions, APIs and middleware. `set-cookie` cannot be passed to `setHeaders`
 - Links in a multilingual app use `href("/about")` (adds the current locale's prefix)
-- If generated files (`$api.ts` and the like) are stale or missing, run `wingfold kit build` or `wingfold kit dev` once
+- If generated files (`$api.ts` and the like) are stale or missing, run `wingfold check <dir> --types` (it writes them, then checks). With a Rust server, `$api.ts` and `$types.ts` come from `cargo build`
 
 ---
 
@@ -570,6 +570,7 @@ test("a component", async () => {
 | WF701 | warning | `wingfold convert`: converted to something close (`watch` → `$effect`, …); check the behavior |
 | WF702 | error | `wingfold convert`: cannot convert (render functions, custom directives, class components, custom hooks, …); the output has a TODO comment |
 | WF703 / WF704 | warning | `wingfold convert`: CSS (scss, CSS modules, `:deep()`) / imports with no Wingfold counterpart (vue-router, react-query, …) |
+| KIT | error | a mistake in `app/wf.json` or `app/i18n/*.json` that stops a generated file from being written (with `--types`) |
 | TS…… | error | TypeScript type errors (with `--types`) |
 
 ---

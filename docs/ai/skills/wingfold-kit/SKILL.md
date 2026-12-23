@@ -15,8 +15,8 @@ The full reference with examples: `references/llms-full.txt` (next to this skill
 2. **Write it** (following the rules below)
 3. **Check it**:
    ```sh
-   wingfold check app --types --json  # fix until "errors": 0; each diagnostic's help is the fix
-   wingfold kit build app --out dist  # also refreshes the generated files ($api.ts, …)
+   wingfold check app --types --json  # also writes the generated files ($api.ts, …); fix until "errors": 0; each diagnostic's help is the fix
+   wingfold kit build app --out dist
    ```
 4. **Run it**: `wingfold kit dev app` (HMR on save). When trying a POST, add an `Origin` header (form posts from other sites get 403)
 
@@ -31,7 +31,7 @@ The full reference with examples: `references/llms-full.txt` (next to this skill
 - `load` does not fetch your own API. Call the function directly
 - Validate input with `endpoint({ query, body })` and `action({ form })` and a schema (`v`, or a Standard Schema library such as zod)
 - From the browser, call APIs through the typed client: `import { api } from "<relative path>/$api.ts"`
-- `$api.ts`, `$env.ts`, `$env.server.ts` and `$i18n.ts` are generated. Do not edit them (if stale, run `wingfold kit build`)
+- `$api.ts`, `$env.ts`, `$env.server.ts` and `$i18n.ts` are generated. Do not edit them (if stale, run `wingfold check app --types`; with a Rust server, `$api.ts` and `$types.ts` come from `cargo build`)
 - Declare secrets in `"env"` of `app/wf.json` and read them from `$env.server.ts`. Do not give them a `default`
 - Warnings WF2xx (computed in JS) are performance notes. No need to fix them
 

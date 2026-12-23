@@ -67,12 +67,19 @@ test(`npm packages (${platform}): install, wingfold create, check, build, start`
     assert.equal(r.status, 0, `import "@wingfold/${m}": ${r.stderr}`);
   }
 
+  // Before the first build (a new or cloned app has no $api.ts yet) and after it.
+  const check = (when) => {
+    const r = spawnSync("npx", ["wingfold", "check", "app", "--types", "--json"], { cwd: app, encoding: "utf8" });
+    const report = JSON.parse(r.stdout);
+    assert.equal(report.errors, 0, `${when}: ${JSON.stringify(report.diagnostics)}`);
+    assert.equal(report.warnings, 0, `${when}: no warning (performance notes are behind --perf)`);
+    assert.equal(r.status, 0, when);
+  };
+  assert.ok(!existsSync(join(app, "app/$api.ts")));
+  check("a new app");
   npm(app, "run", "build");
   for (const g of ["$api.ts", "$env.ts", "$env.server.ts"]) assert.ok(existsSync(join(app, "app", g)), g);
-  const check = execFileSync("npx", ["wingfold", "check", "app", "--types", "--json"], { cwd: app, encoding: "utf8" });
-  const report = JSON.parse(check);
-  assert.equal(report.errors, 0, JSON.stringify(report.diagnostics));
-  assert.equal(report.warnings, 0, "a new app: no warning (performance notes are behind --perf)");
+  check("after a build");
 
   // npm test: tests/app.test.ts with @wingfold/kit/test (a build in .wf, jsdom), and its types.
   const t = spawnSync("npm", ["test"], { cwd: app, encoding: "utf8", env: testEnv });

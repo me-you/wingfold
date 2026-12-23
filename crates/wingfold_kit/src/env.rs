@@ -215,7 +215,9 @@ fn put(path: &Path, text: &str) -> Result<(), String> {
 
 /// Writes `app/$env.ts` and `app/$env.server.ts` (or removes the ones it wrote, with no "env").
 /// `server`: also app/$env.server.ts (not for a Rust server: wingfold_build writes its `Env`).
-pub fn write(app: &Path, server: bool) -> Result<(), String> {
+/// `check`: only the types matter. A public variable without a (valid) value is not an error, and
+/// an `$env.ts` with the same types keeps its values: they are the build's.
+pub fn write(app: &Path, server: bool, check: bool) -> Result<(), String> {
     let server_file = app.join("$env.server.ts");
     let public_file = app.join("$env.ts");
     let Some(specs) = specs(app)? else {
@@ -239,13 +241,19 @@ pub fn write(app: &Path, server: bool) -> Result<(), String> {
                 .ok()
                 .filter(|v| !v.is_empty())
                 .or_else(|| dot.get(name).cloned().filter(|v| !v.is_empty()));
+            // None: no value to write (only when checking).
             let value = match raw {
-                Some(r) => parse(name, &r, spec)?,
+                Some(r) => match parse(name, &r, spec) {
+                    Ok(v) => Some(v),
+                    Err(_) if check => None,
+                    Err(e) => return Err(e),
+                },
                 None => match spec.get("default") {
-                    Some(d) => d.clone(),
+                    Some(d) => Some(d.clone()),
                     None if spec.get("optional").and_then(Value::as_bool) == Some(true) => {
-                        Value::Null
+                        Some(Value::Null)
                     }
+                    None if check => None,
                     None => {
                         missing.push(name.clone());
                         continue;
@@ -255,10 +263,11 @@ pub fn write(app: &Path, server: bool) -> Result<(), String> {
             pub_types.push(format!("  readonly {name}: {ty};"));
             pub_values.push(format!(
                 "  {name}: {},",
-                if value.is_null() {
-                    "undefined".into()
-                } else {
-                    value.to_string()
+                match value {
+                    // `never` fits every type. The build does not keep it: it writes the file again.
+                    None => "undefined as never".into(),
+                    Some(Value::Null) => "undefined".into(),
+                    Some(v) => v.to_string(),
                 }
             ));
         } else {
@@ -274,14 +283,17 @@ pub fn write(app: &Path, server: bool) -> Result<(), String> {
             missing.join(", ")
         ));
     }
-    put(
-        &public_file,
-        &format!(
-            "{HEAD}// The public values (\"public\": true), fixed when the app was built: the browser may see them.\n\nexport const env: {{\n{}\n}} = {{\n{}\n}};\n",
-            pub_types.join("\n"),
-            pub_values.join("\n")
-        ),
-    )?;
+    let types = format!(
+        "{HEAD}// The public values (\"public\": true), fixed when the app was built: the browser may see them.\n\nexport const env: {{\n{}\n}} = {{\n",
+        pub_types.join("\n")
+    );
+    // `wingfold kit dev` watches app/: a check in another terminal must not change the values.
+    if !(check && std::fs::read_to_string(&public_file).is_ok_and(|t| t.starts_with(&types))) {
+        put(
+            &public_file,
+            &format!("{types}{}\n}};\n", pub_values.join("\n")),
+        )?;
+    }
     if !server {
         if std::fs::read_to_string(&server_file).is_ok_and(|t| t.starts_with(HEAD)) {
             let _ = std::fs::remove_file(&server_file);

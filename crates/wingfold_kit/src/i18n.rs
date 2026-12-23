@@ -94,8 +94,19 @@ fn placeholders(v: &Value) -> Vec<String> {
     out
 }
 
-/// The setting and the catalogs (None: no "i18n").
+/// The setting and the catalogs (None: no "i18n"). Prints what the catalogs lack.
 pub fn load(app: &Path) -> Result<Option<I18n>, String> {
+    let Some((i, notes)) = read(app)? else {
+        return Ok(None);
+    };
+    for n in notes {
+        eprintln!("note: {n}");
+    }
+    Ok(Some(i))
+}
+
+/// `load` without printing: the notes are returned.
+pub fn read(app: &Path) -> Result<Option<(I18n, Vec<String>)>, String> {
     let Ok(text) = std::fs::read_to_string(app.join("wf.json")) else {
         return Ok(None);
     };
@@ -195,14 +206,14 @@ pub fn load(app: &Path) -> Result<Option<I18n>, String> {
         }
         messages.insert(l.clone(), m);
     }
-    for n in notes {
-        eprintln!("note: {n}");
-    }
-    Ok(Some(I18n {
-        locales,
-        default,
-        messages,
-    }))
+    Ok(Some((
+        I18n {
+            locales,
+            default,
+            messages,
+        },
+        notes,
+    )))
 }
 
 const RUNTIME: &str = r#"
