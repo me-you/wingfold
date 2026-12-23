@@ -1,0 +1,3 @@
+# LF on every system: Windows turns line endings into CRLF otherwise, and the binaries
+# embed files of this repository (the runtime, the Kit and the templates of new apps).
+* text=auto eol=lf
