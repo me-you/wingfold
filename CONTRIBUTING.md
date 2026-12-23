@@ -46,7 +46,7 @@ cd e2e && npm install && node --test          # all e2e tests (takes a few minut
 cd e2e && node --test kit.test.mjs            # one file
 cd e2e && node --test --test-name-pattern="i18n" kit.test.mjs
 cd e2e/workers && npm test                    # workerd: both run.mjs and kit.mjs
-e2e/node_modules/.bin/tsc -p packages/kit     # type-check Kit
+e2e/node_modules/typescript/bin/tsc -p packages/kit   # type-check Kit (TypeScript 7; ts5/bin/tsc is 5.9, and so is .bin/tsc)
 cargo build --release                         # compare/ uses the release build
 ```
 

@@ -13,7 +13,7 @@ const root = join(import.meta.dirname, "..");
 const build = spawnSync(join(root, "target/debug/wingfold"), ["kit", "build", join(root, "examples/kit-app"), "--out", mkdtempSync(join(tmpdir(), "wingfold-kit-types-"))], { encoding: "utf8" });
 assert.equal(build.status, 0, build.stderr);
 
-for (const [label, tsc] of Object.entries({ "TypeScript 7": "node_modules/.bin/tsc", "TypeScript 5.9": "node_modules/ts5/bin/tsc" })) {
+for (const [label, tsc] of Object.entries({ "TypeScript 7": "node_modules/typescript/bin/tsc", "TypeScript 5.9": "node_modules/ts5/bin/tsc" })) {
   test(`${label}: the typed client's argument and return types, derive() locals, v's input and output types`, () => {
     const r = spawnSync(join(import.meta.dirname, tsc), ["-p", join(import.meta.dirname, "kit-types")], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stdout + r.stderr);

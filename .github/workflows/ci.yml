@@ -60,7 +60,9 @@ jobs:
           npm ci --no-audit --no-fund --prefix e2e/workers
           node scripts/vendor-bytemod.mjs --check
       - name: Types
-        run: e2e/node_modules/.bin/tsc -p packages/kit --noEmit
+        run: | # TypeScript 7 and 5.9 (by path: both packages have a .bin/tsc)
+          e2e/node_modules/typescript/bin/tsc -p packages/kit --noEmit
+          e2e/node_modules/ts5/bin/tsc -p packages/kit --noEmit
       - name: e2e
         env:
           # The runner has Chrome (/usr/bin/google-chrome): its tests must run, not be skipped.

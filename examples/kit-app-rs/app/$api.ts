@@ -135,7 +135,7 @@ function live(path: string): LiveSocket<unknown, unknown> {
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(url);
   ws.binaryType = "arraybuffer";
-  const waiting: (string | Uint8Array)[] = [];
+  const waiting: (string | BufferSource)[] = [];
   const listeners = new Set<(v: unknown) => void>();
   const opened = new Promise<void>((ok, fail) => {
     ws.addEventListener("open", () => {
@@ -158,7 +158,7 @@ function live(path: string): LiveSocket<unknown, unknown> {
     ws,
     opened,
     send(v) {
-      const m = v instanceof Uint8Array ? v : JSON.stringify(v);
+      const m = v instanceof Uint8Array ? (v as BufferSource) : JSON.stringify(v);
       if (ws.readyState === WebSocket.OPEN) ws.send(m);
       else waiting.push(m);
     },

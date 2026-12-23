@@ -41,7 +41,7 @@ test("a component that wraps one of its own name, one that uses itself, any file
     assert.ok(files.length >= 5, files.join());
     for (const f of files) syntax(join(out, f));
   }
-  const report = JSON.parse(spawnSync(wf, ["check", ".", "--types", "--tsc", join(root, "e2e/node_modules/.bin/tsc"), "--json"], { cwd: dir, encoding: "utf8" }).stdout);
+  const report = JSON.parse(spawnSync(wf, ["check", ".", "--types", "--tsc", join(root, "e2e/node_modules/typescript/bin/tsc"), "--json"], { cwd: dir, encoding: "utf8" }).stdout);
   assert.deepEqual(report.diagnostics, []);
   const out = dir + "-kit";
   for (const args of [[], ["--no-minify"]]) {

@@ -58,7 +58,7 @@ test("llms-full.txt: the checked examples build as one app and pass wingfold che
   const build = spawnSync(wf, ["kit", "build", app, "--out", out], { encoding: "utf8" });
   assert.equal(build.status, 0, "wingfold kit build: " + build.stderr);
   for (const g of ["$api.ts", "$env.ts", "$env.server.ts"]) assert.ok(existsSync(join(app, g)), g + " written");
-  const check = spawnSync(wf, ["check", app, "--types", "--json", "--root", app, "--tsc", join(root, "e2e/node_modules/.bin/tsc")], { encoding: "utf8" });
+  const check = spawnSync(wf, ["check", app, "--types", "--json", "--root", app, "--tsc", join(root, "e2e/node_modules/typescript/bin/tsc")], { encoding: "utf8" });
   const report = JSON.parse(check.stdout);
   assert.deepEqual(
     report.diagnostics.filter((d) => d.severity === "error"),

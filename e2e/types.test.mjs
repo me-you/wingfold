@@ -9,8 +9,9 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const wf = join(root, "target/debug/wingfold");
 const fixtures = join(import.meta.dirname, "types-fixtures");
+// By path: both packages have a .bin/tsc, and only one of them is there.
 const compilers = {
-  "TypeScript 7": join(import.meta.dirname, "node_modules/.bin/tsc"),
+  "TypeScript 7": join(import.meta.dirname, "node_modules/typescript/bin/tsc"),
   "TypeScript 5.9": join(import.meta.dirname, "node_modules/ts5/bin/tsc"),
 };
 
@@ -42,7 +43,7 @@ for (const [label, tsc] of Object.entries(compilers)) {
       "Bad.wf 9:20 TS2588", // bind:value={fixed}: a const
       "Bad.wf 10:5 TS2304", // {nmae}
       "Bad.wf 11:7 TS2322", // <Card title={count}>: number for string
-      "Bad.wf 12:1 TS2345", // <Card />: title missing
+      `Bad.wf 12:1 ${label === "TypeScript 7" ? "TS2741" : "TS2345"}`, // <Card />: title missing
       "Bad.wf 13:29 TS2339", // n.toUpperCase() on a number from {#each}
       "Bad.wf 14:30 TS2339", // onkeydown: e is a KeyboardEvent, e.key a string
     ], r.stderr);
