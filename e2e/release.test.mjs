@@ -52,8 +52,9 @@ test("the changelog: one line per commit with its hash", { skip: commits < 3 && 
   assert.equal(r.status, 0, r.stderr);
   const lines = r.stdout.trim().split("\n");
   assert.match(lines[0], /^## \[9\.9\.9\] - \d{4}-\d{2}-\d{2}$/);
-  const subject = execFileSync("git", ["log", "-1", "--format=%s"], { cwd: root, encoding: "utf8" }).trim();
-  const hash = execFileSync("git", ["log", "-1", "--format=%h"], { cwd: root, encoding: "utf8" }).trim();
+  // (CI checks a pull request out as a merge commit, which the changelog leaves out.)
+  const subject = execFileSync("git", ["log", "-1", "--no-merges", "--format=%s"], { cwd: root, encoding: "utf8" }).trim();
+  const hash = execFileSync("git", ["log", "-1", "--no-merges", "--format=%h"], { cwd: root, encoding: "utf8" }).trim();
   assert.equal(lines[2], `- ${subject} (${hash})`);
   assert.equal(lines.length, 4, "two commits");
 });
