@@ -1,0 +1,32 @@
+{
+  "name": "@wingfold/lsp",
+  "version": "0.1.0",
+  "description": "Language server for .wf files: diagnostics, hover, completion, go to definition, find references and rename from the TypeScript language service over the shadow TS of each component; CSS in <style>.",
+  "type": "module",
+  "bin": {
+    "wingfold-lsp": "./src/server.ts"
+  },
+  "exports": {
+    ".": "./src/server.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "bundle": "node bundle.mjs dist-bundle"
+  },
+  "dependencies": {
+    "typescript": "~5.9.3",
+    "vscode-css-languageservice": "^6.3.10",
+    "vscode-languageserver-textdocument": "^1.0.16"
+  },
+  "license": "MIT OR Apache-2.0",
+  "author": "me-you <m.ueda@yous-f.com>",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.25.12"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/me-you/wingfold.git",
+    "directory": "packages/lsp"
+  }
+}

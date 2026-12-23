@@ -1,0 +1,34 @@
+<script lang="ts">
+  import type { Todo } from "../../lib/db/schema.ts"
+
+  let { data, form }: { data: { todos: Todo[] }; form: { missing?: boolean; tooLong?: boolean; title?: string } | undefined } = $props()
+</script>
+
+<h1>To do</h1>
+<form method="post">
+  <input name="title" placeholder="To do" value={form && form.title ? form.title : ""} />
+  <button class="add">Add</button>
+</form>
+{#if form && form.missing}
+  <p class="problem">Enter something to do</p>
+{/if}
+{#if form && form.tooLong}
+  <p class="problem">At most 200 characters</p>
+{/if}
+<ul class="todos">
+  {#each data.todos as t (t.id)}
+    <li class:done={t.done}>
+      <form method="post">
+        <input type="hidden" name="id" value={t.id} />
+        <button class="toggle" formaction="?/toggle">{t.done ? "Undo" : "Done"}</button>
+        <span>{t.title}</span>
+        <button class="remove" formaction="?/remove">Remove</button>
+      </form>
+    </li>
+  {/each}
+</ul>
+
+<style>
+  .done span { text-decoration: line-through; opacity: 0.6; }
+  .problem { color: #b00; }
+</style>

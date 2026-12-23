@@ -1,0 +1,7 @@
+{
+  "nav": { "home": "Home", "signup": "Sign up" },
+  "users": {
+    "count": { "=0": "Nobody yet", "one": "{count} person", "other": "{count} people" },
+    "posts": "{count} posts"
+  }
+}

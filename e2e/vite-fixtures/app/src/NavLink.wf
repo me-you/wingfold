@@ -1,0 +1,8 @@
+<script lang="ts">
+  // The SPA router: the link is marked when it is the page shown.
+  import { route, isActive } from "@wingfold/runtime/spa"
+  let { href, label }: { href: string; label: string } = $props()
+</script>
+
+<a class={isActive(href, true) ? "on" : ""} href={href}>{label}</a>
+<small>{route().path} {route().params.id ?? "-"}</small>

@@ -1,0 +1,7 @@
+{
+  "nav": { "home": "ホーム", "signup": "登録" },
+  "users": {
+    "count": { "=0": "まだいません", "other": "{count} 人" },
+    "posts": "投稿 {count} 件"
+  }
+}

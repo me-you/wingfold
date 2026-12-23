@@ -1,0 +1,31 @@
+{
+  "name": "wingfold-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Compiles examples/*.wf with the JS backend and runs them in jsdom.",
+  "scripts": {
+    "test": "cargo build -q --manifest-path ../Cargo.toml && node --test",
+    "bench": "cargo build -q --release --manifest-path ../Cargo.toml && for s in chain cells rows list list20k sort; do for b in js static-js wasm; do node --expose-gc bench/run.mjs $b $s; done; done",
+    "test:workers": "cd workers && npm install --no-audit --no-fund && npm test"
+  },
+  "devDependencies": {
+    "@bytemod/applier": "^0.1.1",
+    "@seriousme/openapi-schema-validator": "^2.12.0",
+    "@tanstack/table-core": "^8.21.3",
+    "@valibot/to-json-schema": "^1.8.1",
+    "bun": "1.4",
+    "deno": "^2.9.6",
+    "jsdom": "^26.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shiki": "^3.23.0",
+    "ts5": "npm:typescript@5.9",
+    "typescript": "^7.0.2",
+    "valibot": "^1.6.0",
+    "vue": "^3.5.47",
+    "zod": "^4.6.7"
+  },
+  "trustedDependencies": [
+    "deno"
+  ]
+}

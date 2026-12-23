@@ -1,0 +1,9 @@
+{
+  "title": "多言語のページ",
+  "greeting": "こんにちは、{name} さん",
+  "cart": {
+    "items": { "=0": "カートは空です", "other": "カートに {count} 個" },
+    "add": "1 個追加"
+  },
+  "switch": "English"
+}

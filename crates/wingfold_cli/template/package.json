@@ -1,0 +1,20 @@
+{
+  "name": "{{name}}",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wingfold kit dev app",
+    "build": "wingfold kit build app --out dist",
+    "start": "node dist/server/node.js",
+    "check": "wingfold check app --types",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@wingfold/cli": "^{{version}}",
+    "@wingfold/kit": "^{{version}}",
+    "@wingfold/runtime": "^{{version}}",
+    "@types/node": "^22.18.0",
+    "jsdom": "^31.0.0",
+    "typescript": "^5.9.3"
+  }
+}

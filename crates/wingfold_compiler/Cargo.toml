@@ -1,0 +1,21 @@
+[package]
+name = "wingfold_compiler"
+description = "The .wf compiler as a WebAssembly module: the npm package @wingfold/compiler (scripts/build-compiler.mjs builds it)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# Shipped on npm only.
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wingfold_js.workspace = true
+wingfold_ir.workspace = true
+serde.workspace = true
+serde_json.workspace = true

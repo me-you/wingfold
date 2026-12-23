@@ -1,0 +1,19 @@
+[package]
+name = "wingfold_css"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_css"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+description = "CSS for Wingfold Kit: which page uses which rule, split into inline / shared / per-page CSS, unused rules removed, class names shortened."
+
+[dependencies]
+wingfold_syntax.workspace = true
+lightningcss = { version = "1.0.0-alpha.72", default-features = false, features = ["visitor"] }
+brotli = "8"

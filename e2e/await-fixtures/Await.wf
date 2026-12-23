@@ -1,0 +1,13 @@
+<script lang="ts">
+  let { user }: { user: Promise<{ name: string; age: number }> } = $props()
+</script>
+
+{#await user}
+  <p>…</p>
+{:then u}
+  <p>{u.name.toUpperCase()} {u.age.toFixed(0)}</p>
+  <p>{u.nickname}</p>
+{:catch e}
+  <p>{e.message}</p>
+{/await}
+{#await user then { name }}<b>{name.toFixed(1)}</b>{/await}

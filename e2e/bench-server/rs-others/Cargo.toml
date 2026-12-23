@@ -1,0 +1,21 @@
+# The same four routes as ../app (Wingfold Kit) with other Rust servers, for run-rs.mjs:
+# axum and actix-web written by hand, and pages rendered by Leptos and Dioxus.
+# Its own workspace: these dependencies stay out of Wingfold's Cargo.lock.
+[package]
+name = "bench-rs-others"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+axum = "0.8"
+actix-web = "4"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+leptos = { version = "0.8", features = ["ssr"] }
+dioxus = { version = "0.7", default-features = false, features = ["macro", "html", "signals", "hooks"] }
+dioxus-ssr = "0.7"
+

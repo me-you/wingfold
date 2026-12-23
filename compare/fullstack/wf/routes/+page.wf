@@ -1,0 +1,17 @@
+<script lang="ts">
+  import Vote from "../lib/Vote.wf"
+  import type { Story } from "../lib/stories.ts"
+  let { data }: { data: { stories: Story[] } } = $props()
+</script>
+
+<ol class="stories">
+  {#each data.stories as s (s.id)}
+    <li>
+      <a href={s.url}>{s.title}</a>
+      <span class="host">({s.host})</span>
+      <div class="meta">
+        <Vote points={s.points} /> by {s.by} {s.ago} | <a href="/item/{s.id}">{s.comments} comments</a>
+      </div>
+    </li>
+  {/each}
+</ol>

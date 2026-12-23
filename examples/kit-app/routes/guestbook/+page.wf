@@ -1,0 +1,29 @@
+<script lang="ts">
+  interface Form {
+    missing?: string
+    name?: string
+    message?: string
+    added?: number
+  }
+  let { data, form }: { data: { entries: { name: string; message: string }[]; name: string }; form: Form | undefined } = $props()
+</script>
+
+<h1>Guestbook</h1>
+<ul class="entries">
+  {#each data.entries as e}
+    <li><b>{e.name}</b>: {e.message}</li>
+  {/each}
+</ul>
+{#if form && form.missing}
+  <p class="problem">Enter {form.missing === "name" ? "a name" : "a message"}</p>
+{/if}
+{#if form && form.added}
+  <p class="done">Added entry {form.added}</p>
+{/if}
+<form method="post">
+  <input name="name" value={form && form.name ? form.name : data.name} />
+  <input name="message" value={form && form.message ? form.message : ""} />
+  <button class="add">Sign</button>
+  <button class="clear" formaction="?/clear">Clear all</button>
+  <button class="lock" formaction="?/lock">Lock</button>
+</form>

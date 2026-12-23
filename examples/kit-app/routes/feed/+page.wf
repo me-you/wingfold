@@ -1,0 +1,29 @@
+<script lang="ts">
+  interface Post {
+    id: number
+    title: string
+  }
+  let { data }: { data: { now: string; posts: Promise<Post[]>; stats: Promise<string>; author: { name: string; followers: Promise<number> } } } = $props()
+</script>
+
+<h1>Feed</h1>
+<p class="now">{data.now}</p>
+<p class="author">{data.author.name} ({#await data.author.followers}…{:then n}<b class="followers">{n}</b>{/await} followers)</p>
+{#await data.posts}
+  <p class="loading">Loading posts…</p>
+{:then posts}
+  <ul class="posts">
+    {#each posts as p (p.id)}
+      <li>{p.title}</li>
+    {/each}
+  </ul>
+{:catch e}
+  <p class="failed">{e.message}</p>
+{/await}
+{#await data.stats}
+  <p class="loading">Counting…</p>
+{:then s}
+  <p class="stats">{s}</p>
+{:catch e}
+  <p class="failed">{e.message}</p>
+{/await}

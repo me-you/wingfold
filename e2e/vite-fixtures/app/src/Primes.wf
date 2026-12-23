@@ -1,0 +1,7 @@
+<script lang="ts">
+  import { primesUpTo } from "./primes.ts"
+  let n = $state(100)
+  let count = $derived.heavy(primesUpTo(n))
+</script>
+
+<p class="primes">{count ?? "…"}</p>

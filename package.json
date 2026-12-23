@@ -1,0 +1,12 @@
+{
+  "name": "wingfold-monorepo",
+  "private": true,
+  "description": "Wingfold monorepo. Uses the standard `workspaces` field only, so npm, yarn and bun all work.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:compiler": "cargo build --release",
+    "test:compiler": "cargo test"
+  }
+}

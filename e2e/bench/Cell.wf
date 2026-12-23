@@ -1,0 +1,7 @@
+<script lang="ts">
+  let a = $state<i32>(0)
+  let b = $state<i32>(1)
+  let sum = $derived(a + b)
+  let big = $derived(sum > 10)
+</script>
+<span class={big ? "big" : ""} onclick={() => a++}>{sum}</span>

@@ -1,0 +1,11 @@
+<script lang="ts">
+  import type { Data } from "./$types"
+  let { data }: { data: Data } = $props()
+</script>
+
+<h1>Page {data.id}</h1>
+<ul>
+  {#each data.items as item (item.id)}
+    <li class="item"><span>{item.name}</span> <b>{item.price}</b></li>
+  {/each}
+</ul>

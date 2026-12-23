@@ -1,0 +1,23 @@
+[package]
+name = "wingfold_build"
+description = "Wingfold Kit for a Rust server: called from the app's build.rs; builds the client and writes the Rust code of the routes and components."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_build"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+wingfold_kit = { workspace = true }
+wingfold_rs.workspace = true
+syn = { version = "2", features = ["full", "extra-traits"] }
+quote = "1"
+serde_json = { workspace = true }
+wingfold_ir = { workspace = true }
+wingfold_syntax = { workspace = true }

@@ -1,0 +1,61 @@
+<script lang="ts">
+  import TodoItem from "./TodoItem.wf"
+  import { todos } from "./todos.wf.ts"
+
+  let { header }: { header: Snippet } = $props()
+  let query = $state("")
+  let count = $state<i32>(0)
+  let visible = $derived(todos.filter(t => t.title.includes(query)))
+  let doneCount = $derived(visible.filter(t => t.done).length)
+  let stats = $derived.heavy(summarize(todos))
+
+  function add() {
+    todos.push({ id: count, title: query, done: false })
+    count++
+    query = ""
+  }
+
+  async function refresh() {
+    const data = await load()
+    todos.splice(0, todos.length, ...data)
+  }
+</script>
+
+<script lang="ts" host>
+  import type { Todo } from "./todos.wf.ts"
+
+  export async function load() {
+    return (await fetch("/api/todos")).json()
+  }
+
+  export function summarize(list: Todo[]) {
+    return list.length
+  }
+</script>
+
+{@render header?.()}
+
+<form class="new">
+  <input bind:value={query} placeholder="To do" />
+  <button type="button" onclick={add}>Add</button>
+  <button type="button" onclick={refresh}>Reload</button>
+</form>
+
+<p class="summary">{doneCount} / {visible.length} done</p>
+
+<ul>
+  {#each visible as t (t.id)}
+    <TodoItem todo={t} />
+  {:else}
+    <li class="empty">No matches</li>
+  {/each}
+</ul>
+
+{#if stats > 100}
+  <p>Too many</p>
+{/if}
+
+<style>
+  .summary { color: gray; }
+  .empty { opacity: .5; }
+</style>

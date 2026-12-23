@@ -1,0 +1,36 @@
+<script lang="ts">
+  interface Row {
+    id: i32
+    v: f64
+    on: boolean
+  }
+
+  let rows = $state<Row[]>([])
+  let n = $state<i32>(0)
+  let pos = $state<i32>(0)
+  let onCount = $derived(rows.filter(r => r.on).length)
+  let sum = $derived(rows.filter(r => r.on).reduce((s, r) => s + r.v, 0))
+  let anyHigh = $derived(rows.some(r => r.on && r.v > 999))
+
+  function step() {
+    rows[pos].on = !rows[pos].on
+    pos = (pos * 7 + 3) % n
+  }
+
+  async function load() {
+    rows = await makeRows(20000)
+    n = 20000
+  }
+</script>
+
+<script lang="ts" host>
+  export async function makeRows(count: number) {
+    const out = []
+    for (let i = 0; i < count; i++) out.push({ id: i, v: (i * 37) % 1000, on: i % 3 === 0 })
+    return out
+  }
+</script>
+
+<button class="load" onclick={load}>load</button>
+<button class="step" onclick={step}>step</button>
+<p>{onCount} {sum} {anyHigh}</p>

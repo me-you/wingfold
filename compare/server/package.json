@@ -1,0 +1,13 @@
+{
+  "name": "wf-compare-server",
+  "private": true,
+  "type": "module",
+  "scripts": { "bench": "node run.mjs" },
+  "dependencies": {
+    "express": "5.3.0",
+    "hono": "5.0.0",
+    "@hono/node-server": "2.1.11",
+    "elysia": "1.4.32",
+    "@elysiajs/node": "1.4.5"
+  }
+}

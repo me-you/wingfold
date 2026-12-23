@@ -1,0 +1,11 @@
+<script lang="ts">
+  type Tone = "plain" | "warm"
+  let { name, tone = "plain", count = 0 }: { name: string; tone?: Tone; count?: number } = $props()
+</script>
+
+<p class={tone}>Hello, {name}! ({count})</p>
+
+<style>
+  p { padding: 4px 10px; }
+  .warm { background: rgb(255, 243, 224); }
+</style>

@@ -1,0 +1,8 @@
+<script lang="ts">
+  let { data }: { data: { slug: string; name: string } } = $props()
+</script>
+
+<article class="doc">
+  <h1>{data.name}</h1>
+  <p class="slug">{data.slug}</p>
+</article>

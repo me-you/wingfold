@@ -1,0 +1,13 @@
+<script lang="ts">
+  let count = $state(0)
+  let label = $state("Click")
+  function boom() {
+    throw new Error("boom " + label)
+  }
+</script>
+
+<button class="count" onclick={() => count++}>{label}: {count}</button>
+<button class="boom" onclick={boom}>boom</button>
+{#if count >= 3}
+  <p class="many">Clicked 3 times or more</p>
+{/if}

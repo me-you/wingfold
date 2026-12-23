@@ -1,0 +1,18 @@
+<script lang="ts">
+  // Date formatting and localeCompare: the same text as Node's Intl (TZ=UTC in the test).
+  let { at = "2026-03-07T09:05:03Z", names = ["b", "ä", "A", "z", "あ", "10", "9"] }: { at?: string; names?: string[] } = $props()
+  const locales = ["ja-JP", "ja", "en-US", "en-GB", "de-DE", "fr-FR", "es-ES", "it-IT", "pt-BR", "ko-KR", "zh-CN", "zh-TW"]
+  let d = $derived(new Date(at))
+  let sorted = $derived(names.toSorted((a, b) => a.localeCompare(b, "ja")))
+  let sortedDe = $derived(names.toSorted((a, b) => a.localeCompare(b, "de")))
+</script>
+
+<p>{d.toISOString()} {d.getTime()} {d.getFullYear()}-{d.getMonth()}-{d.getDate()} {d.getDay()} {d.getHours()}:{d.getMinutes()}:{d.getSeconds()}</p>
+<p>{d.toLocaleDateString()} | {d.toLocaleTimeString()} | {d.toLocaleString()}</p>
+<ul>
+  {#each locales as loc}
+    <li>{loc}: {d.toLocaleDateString(loc)} | {d.toLocaleTimeString(loc)} | {d.toLocaleString(loc)}</li>
+  {/each}
+</ul>
+<p>{sorted.join(",")}</p>
+<p>{sortedDe.join(",")}</p>

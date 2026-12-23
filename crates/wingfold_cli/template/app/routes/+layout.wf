@@ -1,0 +1,11 @@
+<script lang="ts">
+  let { data, children }: { data: { site: string }; children: Snippet } = $props()
+</script>
+
+<header><a href="/">{data.site}</a></header>
+<main>{@render children()}</main>
+
+<style>
+  header { padding: 1rem; border-bottom: 1px solid #ddd; }
+  main { padding: 1rem; }
+</style>

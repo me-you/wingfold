@@ -1,0 +1,12 @@
+node_modules/
+dist/
+wf-dist/
+.next/
+.nuxt/
+.output/
+.svelte-kit/
+build/
+next-env.d.ts
+*.tsbuildinfo
+ui/apps/wf/gen/
+ui/apps/wf/src/main-*.js

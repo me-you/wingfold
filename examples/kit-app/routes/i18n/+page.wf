@@ -1,0 +1,12 @@
+<script lang="ts">
+  import { href, locale, n, t } from "../../$i18n.ts"
+  let { data }: { data: { heading: string; day: string } } = $props()
+  let count = $state(0)
+</script>
+
+<h1>{data.heading}</h1>
+<p class="day">{data.day}</p>
+<p class="items">{t("cart.items", { count })}</p>
+<button class="add" onclick={() => count++}>{t("cart.add")}</button>
+<p class="price">{n(1234.5, { style: "currency", currency: locale() === "ja" ? "JPY" : "USD" })}</p>
+<a class="switch" href={href("/i18n", locale() === "ja" ? "en" : "ja")}>{t("switch")}</a>

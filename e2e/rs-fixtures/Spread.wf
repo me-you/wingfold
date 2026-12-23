@@ -1,0 +1,21 @@
+<script lang="ts">
+  // Destructuring in {#each} and {:then}, and {...obj} on an element and a component.
+  import Card from "./Card.wf"
+  interface Item { id: number; title: string; done: boolean }
+  interface Link { href: string; title: string }
+  interface CardProps { heading: string; n: number }
+  let { label = "x" }: { label?: string } = $props()
+  let items: Item[] = [{ id: 1, title: "a<b", done: true }, { id: 2, title: "c", done: false }]
+  let link: Link = { href: "/x?a=1&b=2", title: "X \"y\"" }
+  let card: CardProps = { heading: "H", n: 3 }
+</script>
+
+<ul>
+  {#each items as { id, title: name, done } (id)}
+    <li class:done={done}>{id}: {name} {label}</li>
+  {/each}
+</ul>
+<a {...link}>link</a>
+<Card {...card} />
+<Card {...card} heading="override" />
+{#await link then { href }}<p>{href}</p>{/await}

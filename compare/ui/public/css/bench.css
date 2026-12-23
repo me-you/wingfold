@@ -1,0 +1,13 @@
+/* A small stand-in for the Bootstrap 3 table the original benchmark loads: rows have to be laid out and painted. */
+body { font: 14px/1.4 sans-serif; margin: 0; }
+.container { width: 960px; margin: 0 auto; }
+.jumbotron { padding: 12px; background: #eee; }
+.row { display: flex; flex-wrap: wrap; }
+.col-md-6 { width: 50%; } .col-sm-6 { width: 50%; } .col-md-1 { width: 8%; } .col-md-4 { width: 34%; }
+.btn { width: 100%; padding: 6px; margin: 2px 0; }
+table { width: 100%; border-collapse: collapse; }
+td { padding: 6px 8px; border-top: 1px solid #ddd; }
+tr:nth-child(odd) { background: #f9f9f9; }
+tr.danger { background: #f2dede; }
+.glyphicon-remove::before { content: "×"; cursor: pointer; }
+.preloadicon { display: none; }

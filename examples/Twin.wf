@@ -1,0 +1,41 @@
+<script lang="ts">
+  interface Item {
+    id: i32
+    name: string
+    n: i32
+  }
+
+  let items = $state<Item[]>([
+    { id: 1, name: "a", n: 0 },
+    { id: 2, name: "b", n: 0 },
+    { id: 3, name: "c", n: 0 },
+  ])
+
+  function bump(id: i32) {
+    const i = items.findIndex(t => t.id === id)
+    if (i >= 0) items[i].n++
+  }
+
+  function rekey(id: i32) {
+    const i = items.findIndex(t => t.id === id)
+    if (i >= 0) items[i].id = items[i].id + 10
+  }
+
+  function addAndBump() {
+    items.push({ id: 99, name: "z", n: 0 })
+    items[0].n += 5
+  }
+</script>
+
+<ul class="a">
+  {#each items as t (t.id)}
+    <li onclick={() => bump(t.id)}>{t.name}={t.n}</li>
+  {/each}
+</ul>
+<ul class="b">
+  {#each items as t (t.id)}
+    <li>{t.id}:{t.n}</li>
+  {/each}
+</ul>
+<button class="rekey" onclick={() => rekey(2)}>rekey</button>
+<button class="both" onclick={addAndBump}>both</button>

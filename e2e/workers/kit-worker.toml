@@ -1,0 +1,9 @@
+name = "wingfold-e2e-kit"
+main = "kit-dist/server/workers.js"
+compatibility_date = "2025-06-01"
+
+[assets]
+directory = "kit-dist/client"
+
+[vars]
+TODO_LIMIT = "1"

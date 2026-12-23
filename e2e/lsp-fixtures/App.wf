@@ -1,0 +1,13 @@
+<script lang="ts">
+  import Greeting from "./Greeting.wf"
+  import { shout } from "./text.ts"
+  let who = $state("Ada")
+</script>
+
+<Greeting name={who} loud />
+<Greeting name={shout(who)} />
+<p class="note">{who}</p>
+
+<style>
+  .note { margin: 0; }
+</style>

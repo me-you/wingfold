@@ -1,0 +1,12 @@
+<script lang="ts">
+  import { shout } from "./text.ts"
+  let { name, loud = false }: { name: string; loud?: boolean } = $props()
+  let label = $derived(loud ? shout(name) : name)
+</script>
+
+<p class="greeting big" class:loud>{label}, {name}</p>
+
+<style>
+  .greeting { color: teal; }
+  .loud { font-weight: bold; }
+</style>

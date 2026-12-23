@@ -1,0 +1,24 @@
+{
+  "name": "@wingfold/compiler",
+  "version": "0.1.0",
+  "description": "The Wingfold compiler for JavaScript tools: .wf components and .wf.ts modules to ES modules, with source maps.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "license": "MIT OR Apache-2.0",
+  "author": "me-you <m.ueda@yous-f.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/me-you/wingfold.git",
+    "directory": "packages/compiler"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

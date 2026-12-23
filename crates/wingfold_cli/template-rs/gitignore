@@ -1,0 +1,6 @@
+target
+.env
+# Written by the build (build.rs)
+app/$api.ts
+app/$env.ts
+app/routes/**/$types.ts

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Wingfold</title>
+<style>
+  :root {
+    --bg: #ffffff; --bar: #f3f4f6; --line: #e1e4e8; --fg: #1f2328; --dim: #6e7781;
+    --name: #0550ae; --key: #8250df; --num: #bc4c00; --sel: #dbe9ff; --hover: #f1f4f8;
+    --input: #ffffff; --accent: #3b5bdb; --bad: #cf222e;
+  }
+  :root.dark {
+    --bg: #202124; --bar: #292a2d; --line: #3c4043; --fg: #e3e3e3; --dim: #9aa0a6;
+    --name: #8fc1ff; --key: #c7a6ff; --num: #f0b46b; --sel: #2f3d5a; --hover: #2a2f3a;
+    --input: #17181a; --accent: #5c7cfa; --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 12px/1.5 system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  .head { display: flex; gap: 4px; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--line); background: var(--bar); }
+  .tab { background: none; border: 0; color: var(--dim); font: inherit; padding: 3px 9px; border-radius: 4px; cursor: pointer; }
+  .tab[aria-selected="true"] { background: var(--sel); color: var(--fg); }
+  .sp { flex: 1; }
+  .tool { background: none; border: 1px solid var(--line); color: var(--fg); font: inherit; padding: 1px 8px; border-radius: 4px; cursor: pointer; }
+  .tool[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tool:disabled { opacity: .5; cursor: default; }
+  main { flex: 1; min-height: 0; display: flex; }
+  .tree { flex: 1 1 45%; overflow: auto; border-right: 1px solid var(--line); padding: 4px; }
+  .detail { flex: 1 1 55%; overflow: auto; padding: 6px 10px; }
+  .full { flex: 1; overflow: auto; padding: 6px 10px; }
+  .row { padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+  .row:hover { background: var(--hover); }
+  .row[aria-current="true"] { background: var(--sel); }
+  .name { color: var(--name); }
+  .dim { color: var(--dim); }
+  .n { color: var(--num); }
+  h3 { font-size: 11px; margin: 10px 0 2px; color: var(--dim); font-weight: 600; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; align-items: start; }
+  .k { color: var(--key); }
+  .v { font-family: ui-monospace, Menlo, monospace; word-break: break-all; white-space: pre-wrap; }
+  input.v { width: 100%; background: var(--input); color: var(--fg); border: 1px solid var(--line); border-radius: 3px; padding: 1px 4px; font: 12px ui-monospace, Menlo, monospace; }
+  input.v:focus { outline: none; border-color: var(--accent); }
+  input.bad { border-color: var(--bad); }
+  .err { color: var(--bad); font-size: 11px; }
+  .log { font-family: ui-monospace, Menlo, monospace; border-bottom: 1px solid var(--line); padding: 2px 0; }
+  .empty { color: var(--dim); padding: 10px; }
+  .actions { display: flex; gap: 6px; margin: 4px 0 2px; }
+  .bad { color: var(--bad); }
+  .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+  .fall { padding: 2px 0 6px 8px; border-bottom: 1px solid var(--line); }
+  .step { display: grid; grid-template-columns: minmax(140px, 40%) 1fr 70px; gap: 8px; align-items: center; font-size: 11px; }
+  .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--key); }
+  .track { position: relative; height: 8px; background: var(--hover); border-radius: 2px; }
+  .bar { position: absolute; top: 0; height: 8px; background: var(--accent); border-radius: 2px; }
+  .bar.err { background: var(--bad); }
+  .step .n { text-align: right; }
+</style>
+</head>
+<body>
+<script src="panel.js"></script>
+</body>
+</html>

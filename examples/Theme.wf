@@ -1,0 +1,23 @@
+<script lang="ts">
+  import ThemeLabel from "./ThemeLabel.wf"
+
+  let dark = $state(false)
+
+  // Every component below sees the theme, without passing it down as a prop.
+  $context.set("theme", {
+    get name() {
+      return dark ? "dark" : "light"
+    },
+  })
+
+  // Runs once the component is in the document, and again when `dark` changes.
+  $effect(() => {
+    document.body.dataset.theme = dark ? "dark" : "light"
+    return () => {
+      document.body.dataset.cleanups = String(Number(document.body.dataset.cleanups ?? "0") + 1)
+    }
+  })
+</script>
+
+<button class="toggle" onclick={() => (dark = !dark)}>Toggle theme</button>
+<ThemeLabel />

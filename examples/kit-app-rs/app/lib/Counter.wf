@@ -1,0 +1,10 @@
+<script lang="ts">
+  let { start = 0 }: { start?: i32 } = $props()
+  let count = $state<i32>(start)
+</script>
+
+<button class="counter" onclick={() => count++}>Clicks: {count}</button>
+
+<style>
+  .counter { font-weight: bold; }
+</style>

@@ -1,0 +1,86 @@
+{
+  "name": "wingfold-vscode",
+  "displayName": "Wingfold",
+  "description": ".wf components: highlighting, and from the Wingfold language server: errors, hover, completion, go to definition, find references, rename, and CSS in <style>.",
+  "version": "0.1.0",
+  "publisher": "wingfold",
+  "icon": "icon.png",
+  "homepage": "https://github.com/me-you/wingfold",
+  "bugs": { "url": "https://github.com/me-you/wingfold/issues" },
+  "keywords": ["wingfold", "wf", "lsp"],
+  "license": "MIT OR Apache-2.0",
+  "author": "me-you <m.ueda@yous-f.com>",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onLanguage:wf"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "wf",
+        "aliases": [
+          "Wingfold",
+          "wf"
+        ],
+        "extensions": [
+          ".wf"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "wf",
+        "scopeName": "source.wf",
+        "path": "./syntaxes/wf.tmLanguage.json",
+        "embeddedLanguages": {
+          "source.ts": "typescript",
+          "meta.embedded.expression.wf": "typescript",
+          "source.css": "css"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Wingfold",
+      "properties": {
+        "wingfold.path": {
+          "type": "string",
+          "default": "wingfold",
+          "description": "The wingfold command (`wingfold shadow` is run for each component)."
+        },
+        "wingfold.nodePath": {
+          "type": "string",
+          "default": "",
+          "description": "Node.js to run the language server with. Empty: VS Code's own."
+        },
+        "wingfold.serverPath": {
+          "type": "string",
+          "default": "",
+          "description": "The language server. Empty: the one inside this extension."
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "^3.9.2",
+    "esbuild": "^0.25.12"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "node build.mjs && vsce package --no-dependencies --out wingfold.vsix"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/me-you/wingfold.git",
+    "directory": "packages/vscode"
+  }
+}

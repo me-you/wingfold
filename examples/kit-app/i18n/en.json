@@ -1,0 +1,9 @@
+{
+  "title": "A page in two languages",
+  "greeting": "Hello, {name}",
+  "cart": {
+    "items": { "=0": "Your cart is empty", "one": "{count} item in your cart", "other": "{count} items in your cart" },
+    "add": "Add one"
+  },
+  "switch": "日本語"
+}

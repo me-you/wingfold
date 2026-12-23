@@ -1,0 +1,55 @@
+<script lang="ts">
+  import Card from "./Card.wf"
+  interface Item {
+    name: string
+    price: number
+    tags: string[]
+    note?: string
+  }
+  let { title, count = 3, ratio, words, flag = false, maybe = null }: { title: string; count?: number; ratio: number; words: string[]; flag?: boolean; maybe?: string | null } = $props()
+  let items = $state<Item[]>([
+    { name: "Äpfel", price: 120, tags: ["fruit", "red"] },
+    { name: "<b>bold</b> & co", price: 9.5, tags: [], note: "note" },
+    { name: "Zeta", price: 1000000, tags: ["x"] },
+  ])
+  let total = $derived(items.reduce((s, it) => s + it.price, 0))
+  let cheap = $derived(items.filter(it => it.price < 200))
+  let names = $derived(items.map(it => it.name.toUpperCase()).join(" / "))
+  let first = $derived(items.find(it => it.tags.includes("x")))
+  let sorted = $derived(items.toSorted((a, b) => b.price - a.price))
+  let label = $derived(count > 1 ? `${count} items` : "1 item")
+  function fmt(n: number): string {
+    return n.toFixed(2)
+  }
+</script>
+
+<h1 class:on={flag} title={title}>{title}</h1>
+<p>{count * ratio} {count / 3} {-count} {count % 2} {Math.round(ratio * 10) / 10} {Math.max(count, 10)}</p>
+<p>{label} {names} {total} {fmt(total)} {fmt(0.005)} {(1.45).toFixed(1)}</p>
+<p>{title.length} {title.slice(0, 2)} {title.padStart(8, "*")} {title.includes("x") ? "has x" : "no x"} {words.join("+")}</p>
+<p data-maybe={maybe} hidden={!flag} aria-label="a &quot;q&quot; {title}">{maybe ?? "none"} {maybe}</p>
+{#if count > 5}
+  <span>many</span>
+{:else if count > 2}
+  <span>some</span>
+{:else}
+  <span>few</span>
+{/if}
+<ul>
+  {#each sorted as it, i (it.name)}
+    <li class="item {i === 0 ? 'top' : ''}">{i + 1}. {it.name} {it.price} {it.tags.length} {it.note ?? ""}</li>
+  {:else}
+    <li>none</li>
+  {/each}
+</ul>
+<ol>{#each cheap as c}<li>{c.name}</li>{/each}</ol>
+<ol>{#each words as w, i}<li>{w}{i}</li>{:else}<li>empty</li>{/each}</ol>
+{#if first}<p>{first.name}</p>{/if}
+{#snippet row(name: string, n: number)}
+  <tr><td>{name}</td><td>{n}</td></tr>
+{/snippet}
+<table>{@render row("a", 1)}{@render row(title, count)}</table>
+<Card heading={title} n={count}>
+  <em>content {count}</em>
+</Card>
+<Card heading="Fixed" />

@@ -1,0 +1,6 @@
+<script lang="ts">
+  import type { Data } from "./$types"
+  let { data }: { data: Data } = $props()
+</script>
+
+<p class="renders">Render {data.renders}</p>

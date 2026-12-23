@@ -1,0 +1,31 @@
+[package]
+name = "wingfold_js"
+description = "JS backend: compiles a .wf component (or a .wf.ts module) to an ES module that runs on @wingfold/runtime."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_js"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+wingfold_syntax.workspace = true
+wingfold_ir.workspace = true
+wingfold_wasm.workspace = true
+serde_json.workspace = true
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+oxc_ast_visit.workspace = true
+oxc_parser.workspace = true
+oxc_span.workspace = true
+oxc_syntax.workspace = true
+oxc_semantic = "0.158"
+oxc_transformer = "0.158"
+oxc_codegen = "0.158"
+oxc_minifier = "0.158"
+oxc_sourcemap = "9"

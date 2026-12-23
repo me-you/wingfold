@@ -1,0 +1,13 @@
+<script lang="ts">
+  import { react } from "@wingfold/runtime/react";
+  import Chart from "./Chart.tsx";
+
+  let points = $state([1, 2, 3]);
+  let picked = $state(0);
+  let el = $state<HTMLElement | null>(null);
+  $effect(() => react(el, Chart, { points, onPick: (n: number) => (picked = n) }));
+</script>
+
+<button class="add" onclick={() => (points = [...points, 10])}>add</button>
+<p class="picked">{picked}</p>
+<div class="island" bind:this={el}></div>

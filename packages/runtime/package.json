@@ -1,0 +1,35 @@
+{
+  "name": "@wingfold/runtime",
+  "version": "0.1.0",
+  "description": "The runtime of Wingfold components: reactivity, DOM updates, hydration, a client-side router and server rendering.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./engine": "./src/engine.ts",
+    "./engine-worker": "./src/engine-worker.ts",
+    "./heavy": "./src/heavy.ts",
+    "./server": "./src/server.ts",
+    "./env": {
+      "types": "./src/wf-env.d.ts"
+    },
+    "./react": "./src/react.ts",
+    "./vue": "./src/vue.ts",
+    "./table": "./src/table.ts",
+    "./spa": "./src/spa.ts",
+    "./spa/testing": "./src/spa-testing.ts",
+    "./dev": "./src/dev.ts",
+    "./hot": "./src/hot.ts"
+  },
+  "license": "MIT OR Apache-2.0",
+  "author": "me-you <m.ueda@yous-f.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/me-you/wingfold.git",
+    "directory": "packages/runtime"
+  },
+  "devDependencies": {
+    "@bytemod/applier": "0.1.1"
+  }
+}

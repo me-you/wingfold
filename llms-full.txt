@@ -1,0 +1,619 @@
+# Wingfold / Wingfold Kit — reference for AI assistants (for people building apps)
+
+What an AI assistant reads before writing an app with Wingfold components (`.wf`) and Wingfold Kit (server rendering, router, API).
+People can read it too; it puts the mistakes AI makes most often first, and states things plainly.
+For developing Wingfold itself, read `CONTRIBUTING.md` (out of scope here).
+
+Code examples marked `<!-- check: … -->` are assembled into one app and built, and the ones marked
+`<!-- wrong: … -->` are tested to produce the stated error (`e2e/ai-docs.test.mjs`).
+
+---
+
+## 0. Rules first
+
+1. **Wingfold looks like Svelte 5 but is not Svelte.** Do not write from memory of Svelte; do not use anything that is not in "3. Differences from Svelte" below. Do not import from `svelte`
+2. State is `$state`, computed values are `$derived`, side effects are `$effect`, props are `$props()`. Changing a plain `let` does not update the page
+3. Events are `onclick={…}` (not `on:click`). Two-way binding is only `bind:value` and `bind:checked`. The element itself is `bind:this`
+4. Take a component's children as the `children` prop (`Snippet`) and render them with `{@render children()}`. There is no `<slot>`
+5. `<title>` and `<meta>` come from `title()` and `meta()` in `+page.ts`. There is no `<svelte:head>`
+6. Code that runs in the browser (`.wf`, browser `.ts`) must not import `*.server.ts`, `hooks.ts`, `+page.ts` and the like (`import type` is fine). The build stops
+7. `$api.ts`, `$env.ts`, `$env.server.ts` and `$i18n.ts` are written by the build. Do not edit them
+8. Check what you wrote: `wingfold check <dir> --types --json` reports 0 errors, and `wingfold kit build <app> --out dist` succeeds
+9. Tests and scripts that send POST requests add an `Origin` header (form posts from other sites are refused with 403 by default)
+10. Fix errors (`WF0xx`, `WF1xx`, `WF4xx`, `WF5xx`, `TS…`) and warnings (`WF301` and the like). `WF201`–`WF204` (a value runs in JS instead of WASM) are performance notes, shown by `wingfold check` only with `--perf`. The code works without fixing them
+
+---
+
+## 1. Commands
+
+```sh
+npx @wingfold/cli create my-app     # a new app (with AGENTS.md and the wingfold-kit skill; --no-ai leaves them out)
+wingfold kit dev app --port 3000    # development server (HMR on save; --runtime bun|deno; debug panel: "wf" at the bottom right or Alt+Shift+D; the developer-tools extension is packages/devtools-extension; server timings in the Server-Timing header and the panel's "Server" tab)
+wingfold kit build app --out dist   # production build (node dist/server/node.js, bun dist/server/bun.js, deno run --allow-net --allow-read --allow-env dist/server/deno.js; Workers: dist/server/workers.js)
+                                    # "runtimes": ["workers", "bun"] in app/wf.json (or --runtime bun,workers) writes only those entries
+                                    # Vercel and Netlify are detected inside their builds (or --adapter vercel|netlify). Leapcell and other Node hosts: npm start (listens on PORT)
+wingfold check app --types          # Wingfold errors and TypeScript errors (at .wf lines and columns)
+wingfold check app --types --json   # the same as one JSON object on stdout (for AI and tools; exit code 1 on errors)
+wingfold fmt app                    # re-indents the markup (--check only checks)
+wingfold convert src/components --out app/lib --json  # Vue .vue and React .jsx/.tsx to .wf (the report has the shape of wingfold check --json)
+npm test                            # tests/*.test.ts (node --test with @wingfold/kit/test; see "Tests" below)
+```
+
+`wf` is a short alias of `wingfold`.
+
+The shape of `wingfold check --json`:
+
+```json
+{ "files": 12, "errors": 1, "warnings": 0, "diagnostics": [
+  { "file": "app/routes/+page.wf", "line": 3, "column": 9, "endLine": 3, "endColumn": 21,
+    "severity": "error", "code": "WF502", "message": "on:click is Svelte syntax; Wingfold does not have it",
+    "help": "write the event name right after on: onclick={…}", "source": "wf" } ] }
+```
+
+When there is a `help`, it is the fix. `source` is `wf` (Wingfold's checks) or `ts` (TypeScript).
+
+---
+
+## 2. Components (`.wf`)
+
+```html
+<!-- check: lib/Counter.wf -->
+<script lang="ts">
+  let { start = 0, label, children }: { start?: number; label: string; children?: Snippet } = $props()
+  let count = $state(start)
+  let double = $derived(count * 2)
+  $effect(() => {
+    document.title = `${label}: ${count}`
+  })
+</script>
+
+<button class="counter" class:big={count > 9} onclick={() => count++}>
+  {label}: {count} (doubled: {double})
+</button>
+{#if children}{@render children()}{/if}
+
+<style>
+  .counter { font-weight: bold; }
+  .big { font-size: 1.5rem; }
+</style>
+```
+
+- `<script lang="ts">`: the component's state and functions. The numeric part may become WebAssembly automatically (you write it the same way)
+- `<script lang="ts" host>`: code that always runs in JS (fetch, the DOM, external libraries). `$state` and the like cannot be used here (WF101)
+- `<style>`: applies only inside the component. Wrap selectors that should reach outside in `:global(…)`
+- A component's name is its file name. Use it with `import Counter from "../lib/Counter.wf"` and `<Counter label="Clicks" />`
+- Types such as `Snippet` and `i32` need no import (`i32` is an integer; `$state<i32>(0)` is handled as an integer in WASM)
+
+### Runes
+
+| Syntax | Meaning |
+|---|---|
+| `let { a, b = 1 }: Props = $props()` | props (typed with an annotation) |
+| `let x = $state(initial)` | a changing value. Assignment, `x++`, `list.push(…)` and `obj.a = …` update the page |
+| `let y = $derived(expression)` | a value computed from others (one expression; for statements, call a function: `$derived(calc())`) |
+| `let z = $derived.heavy(expression)` | computed in a worker when it only uses functions of the same file and built-ins, else on the main thread on the next task (`undefined` until then) |
+| `$effect(() => { …; return () => cleanup })` | runs after the component appears and whenever a value it read changes. Does not run in server rendering |
+| `$context.set(key, value)` / `$context.get<T>(key)` | passes a value to every component below |
+
+`<script lang="ts" worker>` runs the component's WASM part (state, `$derived`, handlers compiled to WASM) in a page-wide Worker; the template and DOM stay on the main thread. Only for components whose updates are heavy (sorting large arrays); with nothing that runs in WASM it is WF406.
+
+`$state` written in a `.wf.ts` module is state shared between components (`import { todos } from "./todos.wf.ts"`).
+On the server it is shared across requests, so pass per-request values from `load`.
+
+`$state` and `$derived` also work inside functions, where each call makes its own. A function hands them out through getters:
+
+```ts
+export function counter(start = 0) {
+  let n = $state(start)
+  const double = $derived(n * 2)
+  return { get n() { return n }, get double() { return double }, add() { n++ } }
+}
+```
+
+They have to be the value of a variable: `return { n: $state(0) }` is an error (WF104).
+
+### Template
+
+| Syntax | |
+|---|---|
+| `{expression}` | a value (HTML is escaped) |
+| `attr={expression}`, `attr="a {expression} b"`, `{attr}` (shorthand), `{...obj}` | attributes |
+| `onclick={(e) => …}` | events (`oninput`, `onsubmit` and so on alike; `e` has the DOM type) |
+| `bind:value={x}`, `bind:checked={x}` | ties an input to a `$state` (a variable name only; `bind:value={o.a}` is not allowed) |
+| `bind:this={el}` | puts the element itself in a `$state` (`let el = $state<HTMLInputElement \| null>(null)`; usable from `$effect` after rendering; back to `null` when the element goes away; not on components; does nothing in server rendering) |
+| `class:name={expression}`, `class:name` | toggles a class |
+| `{#if a}…{:else if b}…{:else}…{/if}` | |
+| `{#each list as item, i (item.id)}…{:else}…{/each}` | give a key `(…)` (without one: warning WF301) |
+| `{#await p}pending{:then v}…{:catch e}…{/await}` | Promises |
+| `{#snippet row(x)}…{/snippet}`, `{@render row(1)}` | reusable fragments (at the top level of the file) |
+
+---
+
+## 3. Differences from Svelte
+
+| Svelte | Wingfold | If written by mistake |
+|---|---|---|
+| `on:click={f}` | `onclick={f}` | WF502 |
+| `bind:group`, `bind:innerHTML` and the like | none (only `bind:value`, `bind:checked`, `bind:this`) | WF502 |
+| `style:color={c}` | `style="color: {c}"` | WF502 |
+| `transition:`, `in:`, `out:`, `animate:` | none (CSS transitions and `class:`) | WF502 |
+| `use:action` | none (`$effect`) | WF502 |
+| `<slot />`, `let:` | `children: Snippet` with `{@render children()}`, arguments to `{#snippet}` | WF501 / WF502 |
+| `<svelte:head>` | `title()`, `meta()`, `links()` in `+page.ts` | WF501 |
+| `<svelte:window onkeydown>` | `addEventListener` in `$effect` (removed by the returned function) | WF501 |
+| `{@html s}` | none (build it with elements) | WF001 |
+| `{@const x = …}` | none (`$derived` or a function) | WF001 |
+| `{#key k}` | none | WF001 |
+| `export let x` | `let { x } = $props()` | WF503 |
+| `$: y = x * 2` | `let y = $derived(x * 2)` | WF503 |
+| `$bindable()` | none (pass a function that changes it as a prop) | WF503 |
+| `$derived.by(() => …)` | `$derived(expression)` | WF503 |
+| `$inspect(x)` | `$effect(() => console.log(x))` | WF503 |
+| `$effect.pre`, `$state.raw`, `$state.snapshot` | `$effect`, `$state`, the value itself | WF503 |
+| `import { onMount } from "svelte"` | `$effect` | WF503 |
+| stores (`writable`, `$store`) | `$state` in a `.wf.ts` | WF503 (the import) |
+| `createEventDispatcher` | pass functions as props | WF503 |
+| `$state`, `$derived`, `$effect`, `$props`, `{#if}`, `{#each}`, `{#await}`, `{#snippet}`, `{@render}`, `class:` | the same | |
+
+```html
+<!-- wrong: WF502 -->
+<button on:click={() => count++}>{count}</button>
+```
+
+```html
+<!-- wrong: WF501 -->
+<div class="card"><slot /></div>
+```
+
+```html
+<!-- wrong: WF503 -->
+<script lang="ts">
+  export let name = ""
+</script>
+<p>{name}</p>
+```
+
+```html
+<!-- wrong: WF001 -->
+<div>{@html body}</div>
+```
+
+---
+
+## 4. Kit: where files go
+
+```text
+app/
+  wf.json                        settings (openapi, csrf, env, i18n, css, images); optional
+  hooks.ts                       before and after every request (export const handle)
+  .env                           read by wingfold kit dev and for public values at build time
+  static/                        served at the same path (static/favicon.svg → /favicon.svg)
+  i18n/en.json …                 messages per language (with "i18n")
+  lib/                           components and modules; *.server.ts are server-only
+  routes/
+    +page.wf                     the page /
+    +page.ts                     load, actions, title, meta, links, cache, prerender
+    +layout.wf / +layout.ts      the frame of every page below, and its data
+    +error.wf                    the error page (the top one also serves 404)
+    +middleware.ts               before and after requests under this folder (export const handle)
+    users/[id]/+page.wf          /users/:id (params.id)
+    api/notes/+server.ts         an API (export const GET / POST / …)
+    chat/[room]/+socket.ts       a WebSocket (export default socket(…))
+    (group)/…                    folders in ( ) are not part of the URL
+  $api.ts $env.ts $env.server.ts $i18n.ts   ← written by the build (do not edit)
+```
+
+`+page.ts`, `+layout.ts`, `+server.ts`, `+socket.ts`, `+middleware.ts`, `hooks.ts` and `*.server.ts` run only on the server.
+
+---
+
+## 5. Pages, data and layouts
+
+```ts
+// check: lib/notes.server.ts
+import { type Infer, v } from "@wingfold/kit";
+
+export const NewNote = v.object({
+  title: v.string({ min: 1, max: 50 }),
+  body: v.string({ max: 1000 }).default(""),
+});
+export type NewNote = Infer<typeof NewNote>;
+export interface Note extends NewNote {
+  id: number;
+  created: Date;
+}
+
+// The demo keeps notes in memory (a database in a real app).
+export const notes: Note[] = [{ id: 1, title: "First note", body: "", created: new Date(0) }];
+let next = 2;
+export function add(n: NewNote): Note {
+  const note = { ...n, id: next++, created: new Date() };
+  notes.push(note);
+  return note;
+}
+```
+
+```ts
+// check: routes/+layout.ts
+import type { Ctx } from "@wingfold/kit";
+import { env } from "../$env.ts";
+
+export function load(_ctx: Ctx) {
+  return { site: env.PUBLIC_SITE_NAME };
+}
+
+export function title() {
+  return "Notes";
+}
+```
+
+```html
+<!-- check: routes/+layout.wf -->
+<script lang="ts">
+  let { data, children }: { data: { site: string }; children: Snippet } = $props()
+</script>
+
+<header><a href="/">{data.site}</a></header>
+<main>{@render children()}</main>
+```
+
+```ts
+// check: routes/+page.ts
+import { type Ctx, action, redirect } from "@wingfold/kit";
+import { NewNote, add, notes } from "../lib/notes.server.ts";
+
+export function load(_ctx: Ctx) {
+  return { notes: notes.map((n) => ({ id: n.id, title: n.title })) };
+}
+
+export const actions = {
+  // Invalid input: the page gets form = { invalid, issues, errors, values } (400).
+  default: action({ form: NewNote }, (_ctx, note) => {
+    const n = add(note);
+    redirect(303, `/notes/${n.id}`);
+  }),
+};
+```
+
+```html
+<!-- check: routes/+page.wf -->
+<script lang="ts">
+  import Counter from "../lib/Counter.wf"
+  let { data, form }: {
+    data: { notes: { id: number; title: string }[] }
+    form?: { errors?: Record<string, string>; values?: Record<string, string> }
+  } = $props()
+</script>
+
+<ul>
+  {#each data.notes as n (n.id)}
+    <li><a href="/notes/{n.id}">{n.title}</a></li>
+  {:else}
+    <li>No notes yet</li>
+  {/each}
+</ul>
+<form method="post">
+  <input name="title" value={form?.values?.title ?? ""} />
+  {#if form?.errors?.title}<p class="error">{form.errors.title}</p>{/if}
+  <button>Add</button>
+</form>
+<Counter label="Clicks" />
+```
+
+```ts
+// check: routes/notes/[id]/+page.ts
+import { type Ctx, error } from "@wingfold/kit";
+import { notes } from "../../../lib/notes.server.ts";
+
+export function load(ctx: Ctx) {
+  const note = notes.find((n) => n.id === Number(ctx.params.id));
+  if (!note) error(404, "No such note");
+  return { title: note.title, body: note.body };
+}
+
+export function title({ data }: { data: { title: string } }) {
+  return data.title;
+}
+```
+
+```html
+<!-- check: routes/notes/[id]/+page.wf -->
+<script lang="ts">
+  let { data }: { data: { title: string; body: string } } = $props()
+</script>
+
+<h1>{data.title}</h1>
+<p>{data.body}</p>
+```
+
+```html
+<!-- check: routes/+error.wf -->
+<script lang="ts">
+  let { error }: { error: { status: number; message: string } } = $props()
+</script>
+
+<h1>{error.status}</h1>
+<p>{error.message}</p>
+```
+
+- A page takes `data` (the value of `load`), `params` and `form` (the value of an action) as props. An error page takes `error`
+- `load` may be sync or async. **Promises in its value are not awaited**: the page is sent and `{#await}` receives the values later (streaming)
+- `ctx`: `method`, `path`, `params`, `query` (URLSearchParams), `header(name)`, `text()`, `json()`, `form()`, `cookies` (get, set, delete), `setHeaders({...})`, `locals`, `ip`, `locale`
+- `error(status, message)` shows the error page; `redirect(status, location)` moves (303 after an action)
+- `export const prerender = true`: rendered to HTML at build time (with parameters, return the list from `export function entries()`)
+- `export const cache = 60` (seconds, or `{ maxAge, staleWhileRevalidate, vary }`): serves rendered pages from memory. Pages for visitors whose cookies were read are not kept
+- Moving between pages keeps the state of shared layouts. Links are plain `<a href>` (the router takes the ones inside the app). From code: `navigate(url)` (`@wingfold/runtime/router`)
+
+### Form actions
+
+- `<form method="post">` goes to `actions.default`; `action="?/name"` or `formaction="?/name"` to `actions.name`
+- `action({ use, form: schema }, (ctx, value) => …)` validates first. `fail(status, data)` returns a failure to the page's `form`
+- Works without JavaScript. With the router, it submits without a reload and applies `form` and the new data
+
+---
+
+## 6. APIs, validation and the typed client
+
+```ts
+// check: routes/api/notes/+server.ts
+import { endpoint, v } from "@wingfold/kit";
+import { NewNote, add, notes } from "../../../lib/notes.server.ts";
+import { login } from "../../../lib/session.server.ts";
+
+export const GET = endpoint(
+  { query: v.object({ q: v.string().optional(), limit: v.int({ min: 1, max: 100 }).default(20) }), doc: { summary: "List notes" } },
+  (_ctx, { query }) => notes.filter((n) => !query.q || n.title.includes(query.q)).slice(0, query.limit),
+);
+
+// Signed-in users only: ctx.locals.user is typed; 401 otherwise.
+export const POST = endpoint({ use: [login.required()], body: NewNote }, (_ctx, { body }) => add(body));
+```
+
+- Just return a value: a string is text, an object is JSON, a `Response` is sent as it is, nothing is 204
+- `endpoint({ use, params, query, body, response, doc }, handler)`: invalid input gets 400 `{ error: "invalid", where, issues }`
+- Schemas are `v` (below) or any Standard Schema library: zod, valibot, ArkType, …
+- `v.string({ min, max, email, url, pattern })`, `v.number({ min, max })`, `v.int()`, `v.boolean()`, `v.enum([...])`, `v.literal(x)`, `v.array(s, { min, max })`, `v.object(shape, { strict })`, `v.file({ maxBytes, types })`, `v.custom(test, message, jsonSchema)`, `.optional()`, `.nullable()`, `.default(x)`, `.refine(ok, message)`. Types with `Infer<typeof S>`
+- Form, query and path values are strings; `v` reads them as numbers, booleans and arrays (with zod, `z.coerce`)
+
+From the browser, use the typed client (the build writes `app/$api.ts`):
+
+```html
+<!-- check: routes/search/+page.wf -->
+<script lang="ts">
+  import { navigate } from "@wingfold/runtime/router"
+  import { api, ApiError } from "../../$api.ts"
+  let q = $state("")
+  let found = $state<{ id: number; title: string }[]>([])
+  let problem = $state("")
+  async function search() {
+    try {
+      found = await api("/api/notes").GET({ query: { q } })
+    } catch (e) {
+      problem = e instanceof ApiError ? `${e.status}` : String(e)
+    }
+  }
+</script>
+
+<input bind:value={q} />
+<button onclick={search}>Search</button>
+{#each found as n (n.id)}<p>{n.title}</p>{/each}
+{#if problem}<p class="error">{problem}</p>{/if}
+<button onclick={() => navigate("/")}>Back to the top</button>
+```
+
+- Paths have the server's shape (`[id]` is `:id`): `api("/api/notes/:id").GET({ params: { id: 1 } })`. Wrong paths and arguments are type errors
+- Anything other than 2xx is an `ApiError` (`status`, `body`)
+- Server code (`load`) does not call the API; it calls the functions directly
+
+---
+
+## 7. Middleware, sessions and environment variables
+
+```ts
+// check: lib/session.server.ts
+import { type Session, session, v } from "@wingfold/kit";
+import { env } from "../$env.server.ts";
+
+export interface User {
+  id: number;
+  name: string;
+}
+
+declare global {
+  namespace WF {
+    interface Locals {
+      session?: Session<User>;
+      user?: User;
+    }
+  }
+}
+
+export const login = session<User>({ secret: env.SESSION_SECRET, schema: v.object({ id: v.int(), name: v.string() }) });
+```
+
+```ts
+// check: hooks.ts
+import { securityHeaders, sequence } from "@wingfold/kit";
+import { login } from "./lib/session.server.ts";
+
+// Every request: security headers, then ctx.locals.session.
+export const handle = sequence(securityHeaders(), login);
+```
+
+```json
+// check: wf.json
+{
+  "env": {
+    "SESSION_SECRET": { "min": 32, "default": "only-for-the-docs-example-0123456789abcdef" },
+    "PUBLIC_SITE_NAME": { "public": true, "default": "Notes" }
+  },
+  "openapi": true
+}
+```
+
+- `handle(ctx, next)` in `hooks.ts` and `+middleware.ts`: work before and after `next()`. Returning a `Response` answers right there. Stack them with `sequence(a, b)`
+- Built in: `cors()`, `rateLimit({ max, window })`, `securityHeaders()`, `logger()`, `bodyLimit({ max })`, `csrf({ allow })`
+- `derive((ctx) => ({ user }))`: adds typed values to `ctx.locals`. Used in `endpoint({ use: [...] })`, the handler's `ctx.locals` is typed. For values set in `hooks.ts` and the like, declare the type with `declare global { namespace WF { interface Locals { … } } }`
+- Sessions: `ctx.locals.session.set(data)`, `.destroy()`, `.data`. `login.required({ redirect: "/login" })` lets only signed-in users through. Passwords: `hashPassword`, `verifyPassword`
+- Environment variables: listed in `"env"`, they become `$env.server.ts` (checked when the server starts) and `$env.ts` (the `"public": true` ones, fixed at build time). Types: `string`, `int`, `number`, `boolean`, `url`, `enum` (`values`), with `optional`, `default`, `min`, `max`
+- Never give secrets a `default` (the example above does it only for the docs)
+- CSRF: form posts from other sites get 403 by default. `"csrf": { "allow": [...] }` or `"csrf": false`
+
+---
+
+## 8. Other features
+
+- **WebSocket**: `export default socket({ use, params, query, input, output }, { open(ws), message(ws, data), close(ws) })` in `routes/x/+socket.ts`. `ws.send`, `ws.subscribe(topic)`, `publish(topic, value)`. In the browser, `socket("/x").connect()` (`$api.ts`) gives `send` and `on`. On Workers, a socket cannot send to other connections
+- **OpenAPI**: `"openapi": true` serves `/openapi.json`, including `response` and `doc` of `endpoint()`. Swagger UI with `"docs": "/api-docs"`
+- **i18n**: `"i18n": { "locales": ["en", "ja"] }` and `app/i18n/<language>.json`. `import { t, href, n, d } from "../$i18n.ts"`, `t("key", { name })` (keys and arguments typed). `/ja/…` is Japanese when `en` comes first. Server code uses `translator(ctx.locale)`
+- **Images**: `<img src="/photo.jpg">` (an image in `app/static`) becomes WebP in several widths and AVIF at build time
+- **CSS**: unused rules are removed and CSS is split per page. `"css": { "mode": "aggressive" }` shortens class names (if code builds class names, use `keep` and `safelist`)
+- **npm packages**: `import … from "pkg"` in browser code is placed under `/_wf/npm` from `node_modules` by the build (CommonJS such as React works too). `npm i` is all it takes
+- **React and Vue components as they are (islands)**: `import { react } from "@wingfold/runtime/react"`, `let el = $state<HTMLElement | null>(null)`, `$effect(() => react(el, Chart, { points }))`, `<div bind:this={el}></div>`. For Vue, `vue(el, Comp, props)` from `@wingfold/runtime/vue`. Rendered only in the browser. The app's own `.tsx` files work too
+- **TanStack Table**: `import { createTable, getCoreRowModel, flexRender } from "@wingfold/runtime/table"`. `createTable({ get data() { return rows }, columns, get state() { return state }, onStateChange: (u) => (state = typeof u === "function" ? u(table.getState()) : u), getCoreRowModel: getCoreRowModel() })` (`let state = $state({})`). Pass options as getters (copied values do not follow changes)
+- **Database**: `wingfold create my-app --db sqlite|postgres|mysql` sets up Drizzle (libSQL, postgres.js or mysql2); add `--orm prisma` for Prisma (`db.todo.findMany()`, schema in `prisma/schema.prisma`, `npm run db:migrate` runs `prisma migrate dev`). With Drizzle: Use `import { db, schema } from "../lib/db.server.ts"` in `load`, actions and `+server.ts` (`await db.select().from(schema.todos)`, `await db.insert(schema.todos).values({ title }).returning()`). Tables live in `app/lib/db/schema.ts`; after a change, run `npm run db:generate` and `npm run db:migrate`. In tests, apply `migrate(drizzle(createClient({ url })), { migrationsFolder: "db/migrations" })` to a fresh database file, then `testApp()` (set `process.env.DATABASE_URL` first)
+
+```ts
+// check: routes/chat/+socket.ts
+import { publish, socket, v } from "@wingfold/kit";
+
+export default socket(
+  { input: v.object({ text: v.string({ min: 1, max: 200 }) }), output: v.object({ text: v.string() }) },
+  {
+    open(ws) {
+      ws.subscribe("room");
+    },
+    message(_ws, m) {
+      publish("room", { text: m.text });
+    },
+  },
+);
+```
+
+### Tests (`@wingfold/kit/test`)
+
+Calls the same build as production inside the test process (no server is started). `npm test` = `node --test` (`.ts` runs as it is on Node 22.18 and later). A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
+
+```ts
+// tests/app.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { testApp } from "@wingfold/kit/test";
+
+const app = await testApp(); // `wingfold kit build app` into .wf (once per process); env: { … } for environment variables
+
+test("API", async () => {
+  const res = await app.get("/api/hello?name=a"); // a Response, with no server and no port
+  assert.deepEqual(await res.json(), { hello: "a" });
+  await app.post("/api/todos", { title: "x" }); // objects are sent as JSON
+});
+
+test("pages and forms", async () => {
+  const page = await app.page("/"); // { status, html (without hydration markers), title }
+  assert.equal(page.status, 200);
+  await app.form("/account?/login", { name: "ada", password: "pw" }); // an action; cookies go with the next requests
+  assert.ok(app.cookies.wf_session);
+});
+
+test("load directly", async () => {
+  const mod = await app.module<typeof import("../app/routes/+page.ts")>("app/routes/+page.ts");
+  const data = await mod.load(app.ctx({ path: "/", params: {}, cookies: { name: "a" } }));
+  assert.ok(data);
+});
+
+test("a component", async () => {
+  const c = await app.render("app/lib/Counter.wf", { start: 1 }); // inside jsdom; WASM components too
+  await c.click("button"); // type(sel, value), fire(sel, "change"), find, findAll, text, html, tick()
+  assert.equal(c.text, "Clicks: 2");
+  c.destroy();
+});
+```
+
+---
+
+## 9. Common mistakes
+
+- Changing `let count = 0` in `onclick` does not update the page → `$state(0)`
+- Arrays are fine with `list.push(x)` and `list[i].done = true` (both update the page). Passing an element to another function that changes it there may go unnoticed → write it as `list[i]…` in that function, or assign a new array
+- `$derived` cannot hold statements (`if`, `for`) → make it an expression that calls a function
+- `$effect` does not run in server rendering. Pass values the first HTML needs from `load`
+- `$state` in a `.wf.ts` is shared across requests on the server → never put per-user values in it
+- Do not `fetch` your own API from `load` in `+page.ts` → call the function directly
+- Type a component's props with an annotation (`let { a }: { a: string } = $props()`). Without one, type checking does not work
+- Form values are strings. `v` reads numbers and booleans; zod needs `z.coerce`
+- `redirect()` and `error()` throw. No `return` is needed (wrapped in `try`, they do not stop)
+- `ctx.cookies.set` works from `load`, actions, APIs and middleware. `set-cookie` cannot be passed to `setHeaders`
+- Links in a multilingual app use `href("/about")` (adds the current locale's prefix)
+- If generated files (`$api.ts` and the like) are stale or missing, run `wingfold kit build` or `wingfold kit dev` once
+
+---
+
+## 10. Error and warning codes
+
+| Code | Severity | Meaning |
+|---|---|---|
+| WF001 | error | markup syntax (including syntax that does not exist, such as `{@html}`) |
+| WF002 / WF003 | error | syntax of the script / of template expressions |
+| WF101 | error | `$state` or the like used in `<script host>` |
+| WF102 | error | `bind:` on something that is not a `$state` |
+| WF103 / WF104 | error | how `$props` / `$state` / `$derived` are taken (`$state` and `$derived`: as the value of a variable) |
+| WF105 | error | a name the compiler uses itself (`$`, `$engine`, `$t0`, …). Give it another name (`import jQuery from "jquery"`). Names like `$store` are fine |
+| WF106 | error | a value exported from `<script>`. Put what other files need in a `.ts` file (`.wf.ts` for `$state` and the like) or in `<script host>` |
+| WF201–WF204 | note | a value or function runs in JS instead of WASM (performance notes, shown with `--perf`; no need to fix) |
+| WF301 | warning | `{#each}` without a key |
+| WF401–WF405 | error | syntax the JS output cannot handle |
+| WF406 | error | `<script worker>` on a component with nothing that runs in WASM, or a JS function that writes a WASM value and then reads a WASM `$derived` |
+| WF501 | error | Svelte elements (`<slot>`, `<svelte:head>`, …) |
+| WF502 | error | Svelte directives (`on:`, `style:`, `transition:`, `use:`, `bind:group`, …) |
+| WF503 | error | Svelte runes and syntax (`export let`, `$:`, `$bindable`, imports from `svelte`, …) |
+| WF601 | error | with a Rust server, a component's server rendering cannot be translated to Rust (the reason and a rewrite are given; for browser-only rendering, `ssr="client"`) |
+| WF701 | warning | `wingfold convert`: converted to something close (`watch` → `$effect`, …); check the behavior |
+| WF702 | error | `wingfold convert`: cannot convert (render functions, custom directives, class components, custom hooks, …); the output has a TODO comment |
+| WF703 / WF704 | warning | `wingfold convert`: CSS (scss, CSS modules, `:deep()`) / imports with no Wingfold counterpart (vue-router, react-query, …) |
+| TS…… | error | TypeScript type errors (with `--types`) |
+
+---
+
+## 11. The Rust server
+
+The server side (`load`, actions, APIs, hooks) can also be written in Rust. Components (`.wf`) and the browser side stay the same. One per app (do not mix `+page.ts` and `+page.rs`).
+
+```sh
+wingfold create my-app --rust  # a Cargo project (--shuttle for Shuttle; --db sqlite for SQLx + SQLite)
+cargo run                      # starts it (PORT, default 3000)
+WF_RUNTIME=per-core cargo run  # optional: one single-threaded runtime per core (WF_THREADS); more req/s, longer tail latency
+# Cargo.toml: wingfold_server = { …, features = ["mimalloc"] }  # optional: a faster allocator for pages, same memory
+wingfold kit dev app           # rebuilds on change
+```
+
+- `build.rs`: `wingfold_build::app("app").build();`; `src/main.rs`: `wingfold_server::include_app!();` and `wingfold_server::serve(app()).await`
+- Pages: `+page.wf` and `+page.rs` (`pub fn load(ctx: &mut Ctx) -> Result<Data>`, `title`, `meta`, `links`, `scripts`, `jsonld`). Components use `import type { Data } from "./$types"` (the build writes it from the Rust structs; `Data` of `+layout.rs` is `LayoutData`)
+- Actions: `pub mod actions { pub fn default(ctx: &mut Ctx, Form(f): Form<T>) -> Result<V> { … } }`. `fail(400, v)`; `Issues` for messages per field. The component's `form` has the same shape as with TypeScript (`errors`, `values`)
+- APIs: `get`, `post`, `put`, `patch`, `delete` in `+server.rs`. Arguments: `&mut Ctx`, `Query<T>`, `Json<T>`, `Form<T>`, `Path<T>`. `app/$api.ts` is written too (used the same way)
+- Errors: `Err(error(404, "…"))`, `Err(redirect(303, "/"))`; other errors become 500 with `?`
+- Hooks: `pub async fn handle(ctx: &mut Ctx, next: Next) -> Result<Reply>` in `app/hooks.rs` and `+middleware.rs`. Pass values with `ctx.set_local(v)` / `ctx.local::<T>()`
+- Environment variables: `"env"` in `app/wf.json` → `crate::env().NAME` (checked at start)
+- Sessions: `Sessions<T>` (`static AUTH: LazyLock<Sessions<User>>`). `AUTH.set(ctx, &u)?`, `AUTH.require(ctx)?` (401 if absent), `AUTH.destroy(ctx)`. The cookie format is the same as with TypeScript. Passwords: `wingfold_server::hash_password` / `verify_password`
+- Streaming: make a field of `Data` a `Defer<T>` (`Defer::new(async move { … })`). In the component, `{#await data.x}`. In `$types.ts` it is a `Promise<T>`
+- Cache: `pub const CACHE: Cache = Cache { max_age: 60, stale_while_revalidate: 600, vary: &[] };`
+- Prerendering: `pub const PRERENDER: bool = true;` (pages with parameters also need `pub fn entries()`). `<binary> --prerender <dir>` writes them to a folder
+- i18n: `"i18n"` in `app/wf.json` and `app/i18n/*.json`. In components, `import { t, href, n } from "../$i18n.ts"`; on the server, `ctx.t(key, &[("count", 2.into())])`
+- WebSocket: write `open(ws)`, `message(ws, m: T)` and `close(ws)` in `+socket.rs`. Rooms with `ws.subscribe(topic)` / `publish(topic, &v)`. `pub type Out` and `pub type Query` type `$api.ts`
+- OpenAPI: `"openapi": { "title", "version", "docs" }` in `app/wf.json` → `/openapi.json` (`///` comments become descriptions)
+- Uploads: `let m = ctx.multipart().await?; m.file("file")`, `m.field("note")`
+- Tests: send `.get`, `.data`, `.post_json`, `.post_form`, `.delete` to `wingfold_server::test::TestApp::new(crate::app())` (it keeps cookies). Inspect replies with `.status`, `.json()`, `.props()`. Runs with `cargo test`
+
+```rust
+use wingfold_server::prelude::*;
+
+#[derive(Serialize)]
+pub struct Data { pub id: i32, pub name: String }
+
+pub async fn load(ctx: &mut Ctx) -> Result<Data> {
+    let id: i32 = ctx.param("id")?; // 404 if not a number
+    let name = crate::db::name(id).await.ok_or_else(|| error(404, "Not found"))?;
+    Ok(Data { id, name })
+}
+```
+
+A component's server rendering is translated to Rust (the same HTML as the TypeScript server). `$context`, destructuring in `{#each}`/`{:then}`, `{...obj}`, `Date` (`toLocaleDateString("ja-JP")` etc., no options), `localeCompare` and `@wingfold/runtime/table` tables (headers, rows, initial sorting, pages; no column groups or initial filters) translate. Syntax that cannot be translated (`Promise`, other npm functions, `[...a]` in arrays, …) is WF601. Parts the server does not need (event handlers, `$effect`) are not translated, so anything goes there. A component that uses `window` or the like on the server becomes `<script lang="ts" ssr="client">` (rendered only in the browser; works with the TypeScript server too).

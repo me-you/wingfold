@@ -1,0 +1,37 @@
+<script lang="ts">
+  // Typed calls to the endpoints (app/$api.ts, written by wingfold kit build).
+  import { api, ApiError } from "../../$api.ts"
+
+  let items = $state<{ id: number; title: string; done: boolean }[]>([])
+  let title = $state("")
+  let problem = $state("")
+
+  async function refresh() {
+    items = await api("/api/todos").GET({ query: { limit: 50 } })
+  }
+  async function add() {
+    problem = ""
+    try {
+      await api("/api/todos").POST({ body: { title } })
+      title = ""
+      await refresh()
+    } catch (e) {
+      problem = e instanceof ApiError ? `${e.status}` : String(e)
+    }
+  }
+  async function toggle(id: number, done: boolean) {
+    await api("/api/todos/:id").PATCH({ params: { id }, body: { done } })
+    await refresh()
+  }
+  $effect(() => { refresh() })
+</script>
+
+<h1>To do</h1>
+<ul class="todos">
+  {#each items as t (t.id)}
+    <li class:done={t.done}><button class="toggle" onclick={() => toggle(t.id, !t.done)}>{t.done ? "✓" : "○"}</button> {t.title}</li>
+  {/each}
+</ul>
+<input class="title" bind:value={title} />
+<button class="add" onclick={add}>Add</button>
+<p class="problem">{problem}</p>

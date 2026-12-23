@@ -1,0 +1,28 @@
+[package]
+name = "wingfold_wasm"
+description = "WASM backend: compiles the numeric reactive graph, handlers and bindings of a component to a WebAssembly module."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_wasm"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+bytemod-proto.workspace = true
+wingfold_syntax.workspace = true
+wingfold_ir.workspace = true
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+oxc_parser.workspace = true
+oxc_span.workspace = true
+oxc_syntax.workspace = true
+wat = "1.264"
+
+[dev-dependencies]
+wasmparser = "0.264"

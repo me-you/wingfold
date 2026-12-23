@@ -1,0 +1,16 @@
+<script lang="ts">
+  let mode = $state<"all" | "done">("all")
+  let count = $state<i32>(0)
+  let title = $derived(mode === "all" ? "All" : "Done only")
+  let level = $derived(count >= 3 ? "high" : count >= 1 ? "mid" : "low")
+  function toggle() { mode = mode === "all" ? "done" : "all" }
+</script>
+
+<h2 class={level}>{title}</h2>
+<p data-mode={mode}>{`Count ${3}`}</p>
+<button class="toggle" onclick={toggle}>Switch</button>
+<button class="inc" onclick={() => count++}>+</button>
+
+<style>
+  .high { color: red; }
+</style>

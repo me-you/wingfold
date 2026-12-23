@@ -1,0 +1,24 @@
+[package]
+name = "wingfold_rs"
+description = "Rust backend: a .wf component as a Rust function that writes its server-rendered HTML (the same HTML as wingfold_js's SSR)."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_rs"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+wingfold_syntax.workspace = true
+wingfold_ir.workspace = true
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+oxc_parser.workspace = true
+oxc_span.workspace = true
+oxc_syntax.workspace = true
+serde_json.workspace = true

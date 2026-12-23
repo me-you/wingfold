@@ -1,0 +1,15 @@
+{
+  "name": "wf-bench-server",
+  "private": true,
+  "type": "module",
+  "description": "Throughput of wingfold kit against Elysia, Hono and bare servers on Bun and Node.js (same routes, same output).",
+  "scripts": {
+    "bench": "cargo build -q --release --manifest-path ../../Cargo.toml && node run.mjs"
+  },
+  "dependencies": {
+    "elysia": "^1.4.0",
+    "@elysiajs/node": "^1.4.0",
+    "hono": "^4.0.0",
+    "@hono/node-server": "^1.0.0"
+  }
+}

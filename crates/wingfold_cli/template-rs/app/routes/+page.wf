@@ -1,0 +1,20 @@
+<script lang="ts">
+  import Counter from "../lib/Counter.wf"
+  import { api } from "../$api.ts"
+  import type { Data } from "./$types"
+  let { data }: { data: Data } = $props()
+  let greeting = $state("")
+  async function hello() {
+    greeting = (await api("/api/hello").GET({ query: { name: "Wingfold" } })).hello
+  }
+</script>
+
+<h1>Welcome</h1>
+<ul>
+  {#each data.items as item (item)}
+    <li>{item}</li>
+  {/each}
+</ul>
+<Counter start={1} />
+<button onclick={hello}>Call the API</button>
+{#if greeting}<p>{greeting}</p>{/if}

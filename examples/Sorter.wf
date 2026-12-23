@@ -1,0 +1,56 @@
+<script lang="ts">
+  // Comparator shapes: keyed (read once per record, then radix sorted)
+  // and general (compared as written).
+  interface Item {
+    id: i32
+    v: f64
+    w: f64
+    g: i32
+  }
+
+  let items = $state<Item[]>([
+    { id: 1, v: 2.5, w: 1, g: 3 },
+    { id: 2, v: -1, w: 0.5, g: 3 },
+    { id: 3, v: 2.5, w: 2, g: -7 },
+  ])
+  let nextId = $state<i32>(10)
+  let op = $state<i32>(0)
+  let x = $state<i32>(0)
+  let c = $state<i32>(0)
+
+  // Floats (with NaN, ±Infinity, -0 among them): radix sort on the bits, or the comparator when a key is NaN.
+  let byV = $derived(items.toSorted((a, b) => a.v - b.v))
+  // An integer key, then a float key descending.
+  let byGW = $derived(items.toSorted((a, b) => a.g - b.g || b.w - a.w))
+  // Negated, then two integer keys whose combined range can pass 32 bits.
+  let byNeg = $derived(items.toSorted((a, b) => -(a.g - b.g) || a.id - b.id))
+  // Ternary form, then id.
+  let byTern = $derived(items.toSorted((a, b) => (a.w < b.w ? -1 : a.w > b.w ? 1 : a.id - b.id)))
+  // Not a key order: compared as written.
+  let byCond = $derived(items.toSorted((a, b) => (a.g === b.g ? b.id - a.id : a.g - b.g)))
+
+  function step(o: i32, k: i32, code: i32) {
+    const n = items.length
+    const v = code === 1 ? 0 / 0 : code === 2 ? 1 / 0 : code === 3 ? -1 / 0 : code === 4 ? -0 : code === 5 ? k : (k - 500) / 7
+    if (o === 0) {
+      items.push({ id: nextId, v: v, w: (k % 13) / 4, g: k % 2 === 0 ? k % 9 : k * 100003 })
+      nextId++
+    }
+    if (o === 1 && n > 0) items[k % n].v = v
+    if (o === 2 && n > 0) items.splice(k % n, 1)
+    if (o === 3) items.sort((a, b) => a.w - b.w)
+    if (o === 4) items.sort((a, b) => b.g - a.g || a.id - b.id)
+    if (o === 5 && n > 0) items[k % n].g = k % 4
+  }
+</script>
+
+<input class="op" type="number" bind:value={op} />
+<input class="x" type="number" bind:value={x} />
+<input class="c" type="number" bind:value={c} />
+<button class="go" onclick={() => step(op, x, c)}>go</button>
+<p class="v">{#each byV as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="gw">{#each byGW as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="neg">{#each byNeg as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="tern">{#each byTern as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="cond">{#each byCond as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="raw">{#each items as p (p.id)}<span>{p.id}</span>{/each}</p>

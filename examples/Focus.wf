@@ -1,0 +1,20 @@
+<script lang="ts">
+  // bind:this: the element itself, in a $state (null until it is in the page).
+  let input = $state<HTMLInputElement | null>(null)
+  let note = $state<HTMLParagraphElement | null>(null)
+  let open = $state(true)
+  let width = $state(0)
+
+  $effect(() => {
+    input?.focus()
+    width = input ? input.size : -1
+  })
+</script>
+
+<input bind:this={input} size="12" />
+<button onclick={() => (open = !open)}>Toggle</button>
+{#if open}
+  <p bind:this={note}>Note</p>
+{/if}
+<span>{width}</span>
+<output>{note ? note.textContent : "none"}</output>

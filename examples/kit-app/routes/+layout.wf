@@ -1,0 +1,16 @@
+<script lang="ts">
+  let { children, data }: { children: Snippet; data: { site: string; name: string | null } } = $props()
+  let visits = $state<i32>(0)
+</script>
+
+<header class="site">
+  <b>{data.site}</b>
+  <nav><a href="/">Home</a> <a href="/users/1">Ada</a> <a href="/users/2">Linus</a> <a href="/guestbook">Guestbook</a> <a href="/scores">Scores</a> <a href="/feed">Feed</a></nav>
+  {#if data.name}<span class="who">{data.name}</span>{/if}
+  <button class="visits" onclick={() => visits++}>Layout state: {visits}</button>
+</header>
+<main>{@render children()}</main>
+
+<style>
+  .site { display: flex; gap: 1rem; }
+</style>

@@ -1,0 +1,26 @@
+<script lang="ts">
+  // {#await}: pending, then the value, or the error; a value that is not a promise shows at once.
+  let job = $state<Promise<string> | string>("first value")
+  let runs = $state<i32>(0)
+
+  function start(ms: number, ok: boolean) {
+    runs++
+    const n = runs
+    job = new Promise<string>((resolve, reject) =>
+      setTimeout(() => (ok ? resolve(`run ${n}: value after ${ms}ms`) : reject(new Error(`run ${n}: failed`))), ms),
+    )
+  }
+</script>
+
+<button class="ok" onclick={() => start(20, true)}>Succeed</button>
+<button class="slow" onclick={() => start(80, true)}>Succeed slowly</button>
+<button class="ng" onclick={() => start(20, false)}>Fail</button>
+<button class="now" onclick={() => (job = "immediate value")}>Now</button>
+{#await job}
+  <p class="pending">Loading… (run {runs})</p>
+{:then v}
+  <p class="value">{v}</p>
+{:catch e}
+  <p class="error">{e.message}</p>
+{/await}
+<p>{#await job then v}<span class="short">{v.length} characters</span>{/await}</p>

@@ -1,0 +1,15 @@
+<script lang="ts">
+  let { data, form }: { data: { user: { name: string } | null }; form?: { wrong?: boolean } } = $props()
+</script>
+
+{#if data.user}
+  <p class="who">Logged in as {data.user.name}</p>
+  <form method="post" action="?/logout"><button>Log out</button></form>
+{:else}
+  <form method="post" action="?/login">
+    <input name="name" placeholder="Name" />
+    <input name="password" type="password" placeholder="Password" />
+    <button>Log in</button>
+  </form>
+  {#if form?.wrong}<p class="wrong">Wrong name or password</p>{/if}
+{/if}

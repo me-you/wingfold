@@ -1,0 +1,44 @@
+[package]
+name = "wingfold_server"
+description = "Rust runtime of Wingfold Kit: server rendering helpers (what wingfold_rs's output calls), routes, and an axum server."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_server"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+url = "2"
+ryu-js = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "query", "json", "form", "ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
+serde_urlencoded = "0.7"
+serde_path_to_error = "0.1"
+form_urlencoded = "1"
+aes-gcm = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+base64 = "0.22"
+getrandom = "0.2"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+multer = "3"
+# Date in server rendering: the server's time zone (TZ, /etc/localtime), as Node reads it
+jiff = "0.2"
+# localeCompare in server rendering: the same collation as Node's ICU
+icu_collator = "2"
+icu_locale = "2"
+# features = ["mimalloc"]: mimalloc as the program's memory allocator. no_thp: without
+# transparent huge pages on Linux, which would about double the memory for no speed.
+mimalloc = { version = "0.1", default-features = false, features = ["no_thp"], optional = true }
+
+[features]
+mimalloc = ["dep:mimalloc"]

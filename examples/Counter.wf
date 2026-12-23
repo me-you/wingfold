@@ -1,0 +1,14 @@
+<script lang="ts">
+  let count = $state<i32>(0)
+  let double = $derived(count * 2)
+  let label = $state("Click")
+</script>
+
+<button onclick={() => count++}>{label}: {count}</button>
+<p>Doubled: {double}</p>
+{#if count >= 3}
+  <p class="many">Clicked 3 times or more</p>
+{:else}
+  <p>{3 - count} more</p>
+{/if}
+<input bind:value={label} />

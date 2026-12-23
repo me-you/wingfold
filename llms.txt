@@ -1,0 +1,25 @@
+# Wingfold
+
+> An adaptive, compiler-first web framework without a virtual DOM. Components are `.wf` files (written much like Svelte 5, but not Svelte); part of the state and computation runs in WebAssembly. Wingfold Kit builds pages, APIs and WebSockets from where files are placed, and runs natively on Node, Bun, Deno and Cloudflare Workers.
+
+For AI assistants: before writing a Wingfold app, read "0. Rules first" and "3. Differences from Svelte" in `llms-full.txt`. After writing, bring `wingfold check <dir> --types --json` to 0 errors and make sure `wingfold kit build <app> --out dist` succeeds.
+
+## Writing apps (for AI)
+
+- [llms-full.txt](llms-full.txt): components, runes, templates, differences from Svelte, Kit (pages, data, actions, APIs, validation, the typed client, middleware, sessions, environment variables, WebSocket, OpenAPI, i18n), common mistakes, error codes, the Rust server. The examples are built by the tests
+- [docs/ai/skills/wingfold-kit/SKILL.md](docs/ai/skills/wingfold-kit/SKILL.md): an agent skill (the steps and rules for writing Wingfold apps, with llms-full.txt as its reference)
+
+## Examples
+
+- [examples/kit-app/](examples/kit-app/): a Kit sample (pages, layouts, forms, APIs, login, WebSocket, i18n, caching)
+- [examples/kit-app-rs/](examples/kit-app-rs/): a Kit sample with the server written in Rust (`+page.rs`, actions, APIs, hooks, environment variables)
+- [examples/Counter.wf](examples/Counter.wf): the smallest component
+
+## Developing Wingfold itself (for AI)
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): the repository layout, build and test commands, conventions and pitfalls
+
+## Optional
+
+- [README.md](README.md): an overview of Wingfold
+- [docs/guide.md](docs/guide.md): the full guide (long)

@@ -1,0 +1,59 @@
+<script lang="ts">
+  interface Entry {
+    id: i32
+    v: i32
+    on: boolean
+  }
+
+  let rows = $state<Entry[]>([
+    { id: 1, v: 5, on: true },
+    { id: 2, v: -2, on: false },
+    { id: 3, v: 9, on: true },
+  ])
+  let nextId = $state<i32>(100)
+  let op = $state<i32>(0)
+  let x = $state<i32>(0)
+  let seed = $state<i32>(0)
+
+  // Maintained by deltas.
+  let cnt = $derived(rows.filter(r => r.on).length)
+  let sum = $derived(rows.filter(r => r.on).reduce((s, r) => s + r.v, 0))
+  let len = $derived(rows.length)
+  let hi = $derived(rows.reduce((m, r) => Math.max(m, r.v), -1000))
+  let lo = $derived(rows.filter(r => r.on).reduce((m, r) => Math.min(r.v, m), 1000))
+  // Through hidden counters.
+  let anyBig = $derived(rows.some(r => r.v > 6))
+  let allOn = $derived(rows.length > 0 && rows.every(r => r.on))
+  let mixed = $derived(rows.filter(r => r.v < 0).length * 10 + rows.filter(r => !r.on).length)
+  // Always recomputed in full: `seed >= 0` reads state outside the record.
+  let cntFull = $derived(rows.filter(r => r.on && seed >= 0).length)
+  let sumFull = $derived(rows.filter(r => r.on && seed >= 0).reduce((s, r) => s + r.v, 0))
+  let lenFull = $derived(rows.filter(r => seed >= 0).length)
+  let hiFull = $derived(rows.filter(r => seed >= 0).reduce((m, r) => Math.max(m, r.v), -1000))
+  let loFull = $derived(rows.filter(r => r.on && seed >= 0).reduce((m, r) => Math.min(r.v, m), 1000))
+  let anyBigFull = $derived(rows.some(r => r.v > 6 && seed >= 0))
+  let allOnFull = $derived(rows.length > 0 && rows.every(r => r.on || seed < 0))
+  let mixedFull = $derived(rows.filter(r => r.v < 0 && seed >= 0).length * 10 + rows.filter(r => !r.on && seed >= 0).length)
+
+  function step(o: i32, k: i32) {
+    const n = rows.length
+    if (o === 0 && n > 0) rows[k % n].on = !rows[k % n].on
+    if (o === 1 && n > 0) rows[k % n].v += (k % 7) - 3
+    if (o === 2) {
+      rows.push({ id: nextId, v: (k % 10) - 4, on: k % 2 === 0 })
+      nextId++
+    }
+    if (o === 3 && n > 0) rows.splice(k % n, 1)
+    if (o === 4) rows.sort((a, b) => a.v - b.v)
+    if (o === 5) rows = rows.filter(r => r.v % 3 !== 0)
+    if (o === 6 && k % 4 === 0) rows = []
+    if (o === 7 && n > 0) rows[k % n].v++
+    seed = k
+  }
+</script>
+
+<input class="op" type="number" bind:value={op} />
+<input class="x" type="number" bind:value={x} />
+<button class="go" onclick={() => step(op, x)}>go</button>
+<p class="incr">{cnt} {sum} {len} {hi} {lo} {anyBig} {allOn} {mixed}</p>
+<p class="full">{cntFull} {sumFull} {lenFull} {hiFull} {loFull} {anyBigFull} {allOnFull} {mixedFull}</p>

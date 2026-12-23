@@ -1,0 +1,125 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "wf",
+  "scopeName": "source.wf",
+  "patterns": [
+    { "include": "#script" },
+    { "include": "#style" },
+    { "include": "#comment" },
+    { "include": "#block" },
+    { "include": "#expression" },
+    { "include": "#tag" },
+    { "include": "text.html.basic#entities" }
+  ],
+  "repository": {
+    "comment": {
+      "begin": "<!--",
+      "end": "-->",
+      "name": "comment.block.html"
+    },
+    "script": {
+      "begin": "(<)(script)\\b([^>]*)(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.script.html" },
+        "3": { "patterns": [{ "include": "#attribute" }] },
+        "4": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "end": "(</)(script)(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.script.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "contentName": "source.ts",
+      "patterns": [{ "include": "source.ts" }]
+    },
+    "style": {
+      "begin": "(<)(style)\\b([^>]*)(>)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.style.html" },
+        "3": { "patterns": [{ "include": "#attribute" }] },
+        "4": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "end": "(</)(style)(>)",
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "name": "entity.name.tag.style.html" },
+        "3": { "name": "punctuation.definition.tag.end.html" }
+      },
+      "contentName": "source.css",
+      "patterns": [{ "include": "source.css" }]
+    },
+    "block": {
+      "comment": "{#if x}, {:else if x}, {:else}, {/if}, {#each list as item, i (key)}, {#await p}, {:then v}, {:catch e}, {#snippet name(p)}, {@render s()}",
+      "begin": "(\\{)\\s*([#:/@])(if|else if|else|each|await|then|catch|snippet|render)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.section.embedded.begin.wf" },
+        "2": { "name": "keyword.control.wf" },
+        "3": { "name": "keyword.control.wf" }
+      },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.wf" } },
+      "contentName": "meta.embedded.expression.wf",
+      "patterns": [
+        { "match": "\\b(as|then|catch)\\b", "name": "keyword.control.wf" },
+        { "include": "source.ts" }
+      ]
+    },
+    "expression": {
+      "begin": "\\{",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.wf" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.wf" } },
+      "contentName": "meta.embedded.expression.wf",
+      "patterns": [{ "include": "#braces" }, { "include": "source.ts" }]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [{ "include": "#braces" }, { "include": "source.ts" }]
+    },
+    "tag": {
+      "begin": "(</?)([A-Za-z][\\w.:-]*)",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.tag.begin.html" },
+        "2": { "patterns": [
+          { "match": "(?<![\\w-])[A-Z][\\w.]*", "name": "support.class.component.wf" },
+          { "match": ".+", "name": "entity.name.tag.html" }
+        ] }
+      },
+      "end": "(/?>)",
+      "endCaptures": { "1": { "name": "punctuation.definition.tag.end.html" } },
+      "patterns": [{ "include": "#attribute" }]
+    },
+    "attribute": {
+      "patterns": [
+        { "include": "#expression" },
+        {
+          "match": "(bind|on[a-z]+)(?=[:=])|(bind)(:)([\\w-]+)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.wf" },
+            "2": { "name": "keyword.other.bind.wf" },
+            "3": { "name": "punctuation.separator.key-value.wf" },
+            "4": { "name": "entity.other.attribute-name.wf" }
+          }
+        },
+        { "match": "[A-Za-z_:][\\w:.-]*", "name": "entity.other.attribute-name.html" },
+        { "match": "=", "name": "punctuation.separator.key-value.html" },
+        {
+          "begin": "\"",
+          "end": "\"",
+          "name": "string.quoted.double.html",
+          "patterns": [{ "include": "#expression" }]
+        },
+        {
+          "begin": "'",
+          "end": "'",
+          "name": "string.quoted.single.html",
+          "patterns": [{ "include": "#expression" }]
+        }
+      ]
+    }
+  }
+}

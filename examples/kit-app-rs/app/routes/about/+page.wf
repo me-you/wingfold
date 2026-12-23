@@ -1,0 +1,7 @@
+<script lang="ts">
+  import type { Data } from "./$types"
+  let { data }: { data: Data } = $props()
+</script>
+
+<h1>About this site</h1>
+<p class="at">{data.at}</p>

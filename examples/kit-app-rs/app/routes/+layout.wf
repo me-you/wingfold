@@ -1,0 +1,18 @@
+<script lang="ts">
+  import type { LayoutData } from "./$types"
+  import { t, href } from "../$i18n.ts"
+  let { data, children }: { data: LayoutData; children: Snippet } = $props()
+  let visits = $state<i32>(0)
+</script>
+
+<header class="site">
+  <b>{data.site}</b>
+  <nav><a href={href("/")}>{t("nav.home")}</a> <a href="/users/1">Ada</a> <a href="/users/2">Linus</a> <a href="/signup">{t("nav.signup")}</a> <a class="lang" href={href("/", "en")}>English</a></nav>
+  {#if data.visitor}<span class="who">{data.visitor}</span>{/if}
+  <button class="visits" onclick={() => visits++}>Layout state: {visits}</button>
+</header>
+<main>{@render children()}</main>
+
+<style>
+  .site { display: flex; gap: 1rem; }
+</style>

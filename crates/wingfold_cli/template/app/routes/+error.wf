@@ -1,0 +1,7 @@
+<script lang="ts">
+  let { error }: { error: { status: number; message: string } } = $props()
+</script>
+
+<h1>{error.status}</h1>
+<p>{error.message}</p>
+<a href="/">Back to the top</a>

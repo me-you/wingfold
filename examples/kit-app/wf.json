@@ -1,0 +1,30 @@
+{
+  "openapi": {
+    "title": "Wingfold demo API",
+    "version": "1.0.0",
+    "docs": "/api-docs"
+  },
+  "env": {
+    "SESSION_SECRET": {
+      "min": 32,
+      "default": "dev-only-secret-change-me-0123456789abcdef"
+    },
+    "TODO_LIMIT": {
+      "type": "int",
+      "default": 20,
+      "min": 1,
+      "max": 100
+    },
+    "PUBLIC_SITE_NAME": {
+      "public": true,
+      "default": "Wingfold demo"
+    }
+  },
+  "i18n": {
+    "locales": [
+      "ja",
+      "en"
+    ],
+    "default": "ja"
+  }
+}

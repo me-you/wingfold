@@ -1,0 +1,9 @@
+<script lang="ts">
+  let { children }: { children: Snippet } = $props()
+</script>
+
+<header>
+  <a href="/">HN</a>
+  <a href="/about">about</a>
+</header>
+<main>{@render children()}</main>

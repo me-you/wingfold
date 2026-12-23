@@ -1,0 +1,21 @@
+[package]
+name = "wingfold_types"
+description = "Type checking: a .wf component as TypeScript (with a map back to the .wf), checked by the project's own tsc."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_types"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+wingfold_syntax.workspace = true
+oxc_allocator.workspace = true
+oxc_ast.workspace = true
+oxc_parser.workspace = true
+oxc_span.workspace = true

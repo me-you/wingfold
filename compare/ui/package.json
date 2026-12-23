@@ -1,0 +1,25 @@
+{
+  "name": "wf-compare-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "bench": "node bench.mjs"
+  },
+  "dependencies": {
+    "@solidjs/web": "2.0.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "solid-js": "2.0.5",
+    "svelte": "5.60.2",
+    "vue": "3.5.47"
+  },
+  "devDependencies": {
+    "@solidjs/vite-plugin": "3.0.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@vitejs/plugin-react": "6.3.1",
+    "@vitejs/plugin-vue": "6.1.1",
+    "puppeteer-core": "26.0.0",
+    "vite": "8.4.2"
+  }
+}

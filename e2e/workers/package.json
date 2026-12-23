@@ -1,0 +1,12 @@
+{
+  "name": "wingfold-e2e-workers",
+  "private": true,
+  "type": "module",
+  "description": "Runs Wingfold builds inside workerd (the Cloudflare Workers runtime): a --wasm-load import component, and a wingfold kit app.",
+  "scripts": {
+    "test": "cargo build -q --manifest-path ../../Cargo.toml && node run.mjs && node kit.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

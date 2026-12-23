@@ -1,0 +1,27 @@
+<script lang="ts">
+  // Sorted on every change: compiled to WebAssembly (the build picks it for sorting).
+  interface Score {
+    id: i32
+    name: string
+    points: i32
+  }
+
+  let scores = $state<Score[]>([
+    { id: 1, name: "Ada", points: 30 },
+    { id: 2, name: "Linus", points: 50 },
+    { id: 3, name: "Grace", points: 40 },
+  ])
+  let ranked = $derived(scores.toSorted((a, b) => b.points - a.points || a.name.localeCompare(b.name)))
+
+  function bump(id: i32) {
+    const i = scores.findIndex((s) => s.id === id)
+    if (i >= 0) scores[i].points += 15
+  }
+</script>
+
+<h1>Scores</h1>
+<ol class="ranking">
+  {#each ranked as s (s.id)}
+    <li><button class="bump" onclick={() => bump(s.id)}>{s.name}: {s.points}</button></li>
+  {/each}
+</ol>

@@ -1,0 +1,7 @@
+<script lang="ts">
+  import People from "../lib/People.wf";
+  import ReactBox from "../lib/ReactBox.wf";
+</script>
+
+<People people={[{ name: "Sato", age: 41 }, { name: "Abe", age: 29 }, { name: "Ito", age: 35 }]} />
+<ReactBox />

@@ -1,0 +1,24 @@
+{
+  "name": "@wingfold/kit",
+  "version": "0.1.0",
+  "description": "The server side of Wingfold Kit apps: routes, server rendering, actions, validation, API endpoints, sessions and testing helpers, with adapters for Node.js, Bun, Deno and Cloudflare Workers.",
+  "type": "module",
+  "exports": {
+    ".": "./src/core.ts",
+    "./bun": "./src/bun.ts",
+    "./node": "./src/node.ts",
+    "./workers": "./src/workers.ts",
+    "./deno": "./src/deno.ts",
+    "./test": {
+      "types": "./test/index.d.ts",
+      "default": "./test/index.js"
+    }
+  },
+  "license": "MIT OR Apache-2.0",
+  "author": "me-you <m.ueda@yous-f.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/me-you/wingfold.git",
+    "directory": "packages/kit"
+  }
+}

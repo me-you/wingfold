@@ -1,0 +1,13 @@
+<script lang="ts">
+  let items = $state([{ id: 1, n: "a" }, { id: 2, n: "b" }, { id: 3, n: "c" }])
+</script>
+
+<button onclick={() => items = [...items].reverse()}>reverse</button>
+<ul>
+  {#each items as it, i (it.id)}
+    <li>{i}:{it.n}</li>
+  {:else}
+    <li>empty</li>
+  {/each}
+</ul>
+<button class="clear" onclick={() => items = []}>clear</button>

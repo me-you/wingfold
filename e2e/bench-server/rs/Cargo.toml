@@ -1,0 +1,13 @@
+[package]
+name = "bench-rs"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+wingfold_server.workspace = true
+serde = { workspace = true }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[build-dependencies]
+wingfold_build.workspace = true

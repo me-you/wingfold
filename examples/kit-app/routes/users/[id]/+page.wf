@@ -1,0 +1,5 @@
+<script lang="ts">
+  let { params }: { params: { id: string } } = $props()
+</script>
+
+<p class="user">User {params.id}</p>

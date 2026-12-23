@@ -1,0 +1,14 @@
+<script lang="ts">
+  import Card from "./Card.wf"
+  let count = $state<i32>(0)
+  let name = $state("")
+  const fixed = 3
+</script>
+
+<button onclick={(e) => e.clientX + count}>{count.toFixed(1)} {name}</button>
+<input bind:value={fixed} />
+<p>{nmae}</p>
+<Card title={count} />
+<Card />
+{#each [1, 2] as n}<span>{n.toUpperCase()}</span>{/each}
+<div onkeydown={(e) => e.key.foo()}></div>

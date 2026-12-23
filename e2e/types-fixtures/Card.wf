@@ -1,0 +1,5 @@
+<script lang="ts">
+  let { title, size = 1 }: { title: string; size?: i32 } = $props()
+</script>
+
+<h2 class="s{size}">{title}</h2>

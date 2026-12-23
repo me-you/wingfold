@@ -1,0 +1,18 @@
+<script lang="ts">
+  let { form }: { form: { welcome?: string; errors?: Record<string, string>; values?: Record<string, string> } | undefined } = $props()
+  const err = (k: string) => (form && form.errors ? form.errors[k] ?? "" : "")
+  const val = (k: string) => (form && form.values ? form.values[k] ?? "" : "")
+</script>
+
+<h1>Sign up</h1>
+{#if form && form.welcome}
+  <p class="welcome">{form.welcome}</p>
+{/if}
+<form method="post">
+  <label>Name <input name="name" value={val("name")} /></label><span class="err" data-for="name">{err("name")}</span>
+  <label>Email <input name="email" value={val("email")} /></label><span class="err" data-for="email">{err("email")}</span>
+  <label>Age <input name="age" value={val("age")} /></label><span class="err" data-for="age">{err("age")}</span>
+  <select name="plan"><option value="free">free</option><option value="pro">pro</option></select><span class="err" data-for="plan">{err("plan")}</span>
+  <label><input type="checkbox" name="agree" /> I agree</label><span class="err" data-for="agree">{err("agree")}</span>
+  <button class="send">Sign up</button>
+</form>

@@ -1,0 +1,53 @@
+<script lang="ts">
+  interface Player {
+    id: i32
+    name: string
+    team: i32
+    score: i32
+  }
+
+  interface Row {
+    id: i32
+    label: string
+    top: boolean
+  }
+
+  let players = $state<Player[]>([
+    { id: 1, name: "A", team: 1, score: 30 },
+    { id: 2, name: "B", team: 1, score: 50 },
+    { id: 3, name: "C", team: 2, score: 40 },
+    { id: 4, name: "D", team: 2, score: 10 },
+    { id: 5, name: "E", team: 2, score: 40 },
+  ])
+
+  // New array, stable sort: ties keep their original order.
+  let ranked = $derived(players.toSorted((a, b) => b.score - a.score))
+  // Map into another interface.
+  let rows = $derived<Row[]>(ranked.map(p => ({ id: p.id, label: p.name, top: p.score >= 50 })))
+  // Nested: players with nobody on their team scoring higher.
+  let leaders = $derived(players.filter(p => !players.some(q => q.team === p.team && q.score > p.score)).length)
+  let teamOfBest = $derived(ranked.length > 0 ? ranked.reduce((m, p) => Math.max(m, p.score), 0) : 0)
+
+  function boost(id: i32) {
+    const i = players.findIndex(p => p.id === id)
+    if (i >= 0) players[i].score += 25
+  }
+
+  function byId() {
+    players.sort((a, b) => a.id - b.id)
+  }
+
+  function byScore() {
+    players.sort((a, b) => a.score - b.score)
+  }
+</script>
+
+<ol>
+  {#each rows as r (r.id)}
+    <li class={r.top ? "top" : ""} onclick={() => boost(r.id)}>{r.label}</li>
+  {/each}
+</ol>
+<p class="raw">{#each players as p (p.id)}<span>{p.name}</span>{/each}</p>
+<p class="leaders">{leaders} / {teamOfBest}</p>
+<button class="by-id" onclick={byId}>By number</button>
+<button class="by-score" onclick={byScore}>Lowest score first</button>

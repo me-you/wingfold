@@ -1,0 +1,6 @@
+<script lang="ts">
+  let { points }: { points: i32 } = $props()
+  let n = $state<i32>(points)
+</script>
+
+<button class="vote" onclick={() => n++}>▲ {n} points</button>

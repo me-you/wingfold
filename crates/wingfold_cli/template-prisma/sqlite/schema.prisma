@@ -1,0 +1,20 @@
+// The tables (Prisma). After a change: npm run db:migrate (writes a migration in prisma/migrations
+// and applies it), which also runs prisma generate (the client in app/lib/generated/prisma).
+generator client {
+  provider            = "prisma-client"
+  output              = "../app/lib/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Todo {
+  id        Int      @id @default(autoincrement())
+  title     String
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("todos")
+}

@@ -1,0 +1,50 @@
+<script lang="ts">
+  interface Person {
+    id: i32
+    name: string
+    score: i32
+  }
+
+  let people = $state<Person[]>([
+    { id: 1, name: "bob", score: 3 },
+    { id: 2, name: "Alice", score: 5 },
+    { id: 3, name: "émile", score: 5 },
+    { id: 4, name: "Zoe", score: 1 },
+  ])
+  let nextId = $state<i32>(100)
+  let draft = $state("")
+  let op = $state<i32>(0)
+  let x = $state<i32>(0)
+
+  // `<` on strings: UTF-16 code-unit order, as in JS ("Z" before "b").
+  let byCode = $derived(people.toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)))
+  // localeCompare: the default collator's order, ties broken by id.
+  let byLocale = $derived(people.toSorted((a, b) => a.name.localeCompare(b.name) || a.id - b.id))
+  // Score first, then name.
+  let byScore = $derived(people.toSorted((a, b) => b.score - a.score || a.name.localeCompare(b.name)))
+  // Counted by deltas: whether a name sorts before "m" never changes.
+  let early = $derived(people.filter(p => p.name < "m").length)
+  let first = $derived(byCode.length > 0 && byCode[0].name <= draft)
+
+  function step(o: i32, k: i32) {
+    const n = people.length
+    if (o === 0) {
+      people.push({ id: nextId, name: draft, score: k % 7 })
+      nextId++
+    }
+    if (o === 1 && n > 0) people[k % n].name = draft
+    if (o === 2 && n > 0) people.splice(k % n, 1)
+    if (o === 3) people.sort((a, b) => (a.name > b.name ? -1 : a.name < b.name ? 1 : 0))
+    if (o === 4 && n > 0) people[k % n].score = k % 5
+  }
+</script>
+
+<input class="name" bind:value={draft} />
+<input class="op" type="number" bind:value={op} />
+<input class="x" type="number" bind:value={x} />
+<button class="go" onclick={() => step(op, x)}>go</button>
+<p class="code">{#each byCode as p (p.id)}<span>{p.name}</span>{/each}</p>
+<p class="locale">{#each byLocale as p (p.id)}<span>{p.name}</span>{/each}</p>
+<p class="score">{#each byScore as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="raw">{#each people as p (p.id)}<span>{p.id}</span>{/each}</p>
+<p class="early">{early} {first}</p>

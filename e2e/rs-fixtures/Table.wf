@@ -1,0 +1,96 @@
+<script lang="ts">
+  // TanStack Table on the Rust server: sorting, pages, hidden columns, accessorFn, getRowId.
+  import { createTable, getCoreRowModel, getSortedRowModel, getPaginationRowModel, flexRender } from "@wingfold/runtime/table";
+  import type { ColumnDef } from "@tanstack/table-core";
+
+  interface Member {
+    id: string;
+    name: string;
+    age: number;
+    team: string;
+    active: boolean;
+  }
+  let { which = 0 }: { which?: number } = $props();
+  const all: Member[] = [
+    { id: "m0", name: "Ann", age: 20, team: "b", active: true },
+    { id: "m1", name: "bob", age: 27, team: "a", active: false },
+    { id: "m2", name: "Cid", age: 34, team: "B", active: true },
+    { id: "m3", name: "dee", age: 41, team: "c", active: false },
+    { id: "m4", name: "Eve", age: 48, team: "a", active: true },
+    { id: "m5", name: "fay", age: 25, team: "b", active: false },
+    { id: "m6", name: "Gus", age: 32, team: "a", active: true },
+    { id: "m7", name: "hal", age: 39, team: "B", active: false },
+    { id: "m8", name: "Ivy", age: 46, team: "c", active: true },
+    { id: "m9", name: "jon", age: 23, team: "a", active: false },
+    { id: "m10", name: "Kim", age: 30, team: "b", active: true },
+    { id: "m11", name: "lee", age: 37, team: "a", active: false },
+    { id: "m12", name: "Mo", age: 44, team: "B", active: true },
+  ];
+  let members = $derived(which === 0 ? all : which === 1 ? all.slice(0, 5) : all.slice(0, 0));
+
+  const columns: ColumnDef<Member>[] = [
+    { accessorKey: "name", header: (h) => "Name (" + h.column.id + ")", footer: "names" },
+    { accessorKey: "age", cell: (c) => c.getValue() + " y", sortingFn: "basic" },
+    { id: "label", accessorFn: (m) => m.team + "-" + m.name },
+    { accessorKey: "team", header: "Team" },
+    { accessorKey: "active" },
+    { id: "pos", header: "#", cell: (c) => "row " + c.row.index + " / " + c.row.original.name },
+  ];
+  let state = $state({
+    sorting: [{ id: "team", desc: false }, { id: "age", desc: true }],
+    pagination: { pageIndex: 0, pageSize: 4 },
+    columnVisibility: { active: false },
+  });
+  const table = createTable({
+    get data() {
+      return members;
+    },
+    columns,
+    get state() {
+      return state;
+    },
+    onStateChange: (u: any) => (state = typeof u === "function" ? u(table.getState()) : u),
+    getRowId: (m) => m.id,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+  });
+</script>
+
+<table>
+  <thead>
+    {#each table.getHeaderGroups() as group (group.id)}
+      <tr data-group={group.id}>
+        {#each group.headers as h (h.id)}
+          <th colspan={h.colSpan} data-sorted={h.column.getIsSorted()} data-index={h.column.getSortIndex()}>
+            {flexRender(h.column.columnDef.header, h.getContext())}{h.column.getIsSorted() === "asc" ? " ↑" : h.column.getIsSorted() === "desc" ? " ↓" : ""}{h.column.getCanSort() ? "" : " (fixed)"}
+          </th>
+        {/each}
+      </tr>
+    {/each}
+  </thead>
+  <tbody>
+    {#each table.getRowModel().rows as row (row.id)}
+      <tr id={row.id} data-index={row.index}>
+        {#each row.getVisibleCells() as cell (cell.id)}
+          <td data-id={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+        {/each}
+        <td>{row.original.name.toUpperCase()} {row.getValue("age")} {row.getAllCells().length}</td>
+      </tr>
+    {/each}
+  </tbody>
+  <tfoot>
+    {#each table.getFooterGroups() as group (group.id)}
+      <tr>
+        {#each group.headers as h (h.id)}
+          <td>{flexRender(h.column.columnDef.footer, h.getContext())}</td>
+        {/each}
+      </tr>
+    {/each}
+  </tfoot>
+</table>
+<p>
+  page {table.getState().pagination.pageIndex + 1} of {table.getPageCount()} · {table.getRowCount()} rows · prev {table.getCanPreviousPage()} · next {table.getCanNextPage()}
+  · core {table.getCoreRowModel().rows.length} · sorted first {table.getSortedRowModel().rows[0]?.id}
+  · sort {table.getState().sorting.length} · visible {table.getVisibleLeafColumns().length} of {table.getAllColumns().length}
+</p>

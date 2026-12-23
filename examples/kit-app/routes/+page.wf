@@ -1,0 +1,13 @@
+<script lang="ts">
+  import Counter from "../lib/Counter.wf"
+  import type { Home } from "./+page.ts"
+  let { data }: { data: Home } = $props()
+</script>
+
+<h1>{data.title}</h1>
+<ul>
+  {#each data.users as u (u.id)}
+    <li><a href="/users/{u.id}">{u.name}</a></li>
+  {/each}
+</ul>
+<Counter start={3} />

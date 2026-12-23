@@ -1,0 +1,8 @@
+<script lang="ts">
+  // class:name={cond} and the shorthand class:name (a variable of that name).
+  let on = $state(true)
+  let level = $state(1)
+</script>
+
+<p class="lamp" class:on class:off={!on} class:hot={level > 2} onclick={() => (on = !on)}>{on ? "On" : "Off"}</p>
+<button class="up" class:max={level >= 3} onclick={() => (level = level + 1)}>{level}</button>

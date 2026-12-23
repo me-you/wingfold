@@ -1,0 +1,18 @@
+<script lang="ts">
+  import type { Data } from "./$types"
+  let { data }: { data: Data } = $props()
+</script>
+
+<h1 class="user">{data.name}</h1>
+<p class="bio">{data.bio}</p>
+<p>ID: {data.id}</p>
+<p class="posts-label">{data.posts_label}</p>
+{#await data.posts}
+  <p class="loading">Loading posts…</p>
+{:then posts}
+  <ul class="posts">
+    {#each posts as p (p)}<li>{p}</li>{/each}
+  </ul>
+{:catch e}
+  <p class="posts-error">{e.message}</p>
+{/await}

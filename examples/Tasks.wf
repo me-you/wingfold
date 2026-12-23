@@ -1,0 +1,67 @@
+<script lang="ts">
+  interface Task {
+    id: i32
+    title: string
+    done: boolean
+    points: i32
+  }
+
+  let tasks = $state<Task[]>([
+    { id: 1, title: "Design", done: true, points: 3 },
+    { id: 2, title: "Build", done: false, points: 5 },
+  ])
+  let nextId = $state<i32>(3)
+  let draft = $state("")
+  let showDone = $state(true)
+
+  let visible = $derived(tasks.filter(t => showDone || !t.done))
+  let doneCount = $derived(tasks.filter(t => t.done).length)
+  let total = $derived(tasks.reduce((s, t) => s + t.points, 0))
+  let allDone = $derived(tasks.length > 0 && tasks.every(t => t.done))
+
+  function add() {
+    if (draft !== "") {
+      tasks.push({ id: nextId, title: draft, done: false, points: 1 })
+      nextId++
+      draft = ""
+    }
+  }
+
+  function toggle(id: i32) {
+    const i = tasks.findIndex(t => t.id === id)
+    if (i >= 0) {
+      tasks[i].done = !tasks[i].done
+    }
+  }
+
+  function clearDone() {
+    tasks = tasks.filter(t => !t.done)
+  }
+
+  // Runs in JS (await): the array it assigns is copied into the engine.
+  async function reload() {
+    tasks = await fetchTasks()
+    nextId = 100
+  }
+</script>
+
+<script lang="ts" host>
+  export async function fetchTasks() {
+    return [
+      { id: 10, title: "Loaded 1", done: false, points: 2 },
+      { id: 11, title: "Loaded 2", done: true, points: 4 },
+    ]
+  }
+</script>
+
+<input class="draft" bind:value={draft} />
+<button class="add" onclick={add}>Add</button>
+<label><input class="show" type="checkbox" bind:checked={showDone} />Show done</label>
+<p class="stats">{doneCount} / {tasks.length} done, {total} points in all{allDone ? " (all done)" : ""}</p>
+<ul>
+  {#each visible as t (t.id)}
+    <li class={t.done ? "done" : ""} onclick={() => toggle(t.id)}>{t.title}</li>
+  {/each}
+</ul>
+<button class="clear" onclick={clearDone}>Remove done</button>
+<button class="reload" onclick={reload}>Load</button>

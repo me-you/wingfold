@@ -1,0 +1,5 @@
+<script lang="ts" ssr="client">
+  let { start = 0 }: { start?: number } = $props()
+  let w = $state(window.innerWidth + start)
+</script>
+<p class="wide">Width {w}</p>

@@ -1,0 +1,10 @@
+<script lang="ts">
+  import { slowFib } from "./math.ts"
+  import * as m from "./math.ts"
+  let n = $state<i32>(20)
+  // Runs in the worker, which imports math.js itself.
+  let slow = $derived.heavy(slowFib(n) + m.ONE)
+</script>
+
+<button class="inc" onclick={() => n++}>{n}</button>
+<p class="slow">{slow ?? "…"}</p>

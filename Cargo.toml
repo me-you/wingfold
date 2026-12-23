@@ -1,0 +1,63 @@
+[workspace]
+resolver = "2"
+members = ["crates/*", "examples/kit-app-rs", "e2e/bench-server/rs"]
+
+[workspace.package]
+# scripts/version.mjs changes this and the versions of the Wingfold crates below together.
+version = "0.1.0"
+authors = ["me-you <m.ueda@yous-f.com>"]
+edition = "2021"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/me-you/wingfold"
+homepage = "https://github.com/me-you/wingfold"
+keywords = ["web", "framework", "compiler", "ssr", "webassembly"]
+categories = ["web-programming", "wasm", "compilers"]
+
+[workspace.dependencies]
+wingfold_syntax = { path = "crates/wingfold_syntax", version = "0.1.0" }
+wingfold_convert = { path = "crates/wingfold_convert", version = "0.1.0" }
+wingfold_ir = { path = "crates/wingfold_ir", version = "0.1.0" }
+wingfold_js = { path = "crates/wingfold_js", version = "0.1.0" }
+wingfold_wasm = { path = "crates/wingfold_wasm", version = "0.1.0" }
+wingfold_types = { path = "crates/wingfold_types", version = "0.1.0" }
+wingfold_kit = { path = "crates/wingfold_kit", version = "0.1.0" }
+wingfold_css = { path = "crates/wingfold_css", version = "0.1.0" }
+wingfold_rs = { path = "crates/wingfold_rs", version = "0.1.0" }
+wingfold_server = { path = "crates/wingfold_server", version = "0.1.0" }
+wingfold_build = { path = "crates/wingfold_build", version = "0.1.0" }
+bytemod-proto = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+oxc_allocator = "0.158"
+oxc_ast = "0.158"
+oxc_ast_visit = "0.158"
+oxc_parser = "0.158"
+oxc_span = "0.158"
+oxc_syntax = "0.158"
+
+# Image encoders (wingfold kit build's image optimization) are far too slow unoptimized:
+# optimize them even in debug builds.
+[profile.dev.package.rav1e]
+opt-level = 3
+[profile.dev.package.ravif]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.libwebp-sys]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+
+# @wingfold/compiler (scripts/build-compiler.mjs): a small module rather than the fastest one.
+[profile.npm-wasm]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

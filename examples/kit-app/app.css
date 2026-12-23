@@ -1,0 +1,12 @@
+/*! demo app styles */
+:root { --accent: #0b7285; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+.user { color: var(--accent); font-weight: bold; }
+.counter:hover { color: var(--accent); }
+.tone-long { letter-spacing: .02em; }
+.never-used { color: red; }
+.never-used .counter { color: blue; }
+@media (min-width: 640px) {
+  .user { font-size: 1.25rem; }
+  .gone { display: none; }
+}

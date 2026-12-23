@@ -1,0 +1,41 @@
+<script lang="ts" engine="wasm">
+  interface R {
+    id: i32
+    v: f64
+    name: string
+    on: boolean
+  }
+  let rows = $state<R[]>([])
+  // Runs in the worker; the engine array goes there as its records.
+  let summary = $derived.heavy(summarize(rows))
+
+  function load() {
+    rows = make(20000)
+  }
+
+  function bump() {
+    rows[0].v += 1
+  }
+
+  function summarize(rs: R[]): string {
+    let s = 0
+    let c = 0
+    for (const r of rs) {
+      s += r.v
+      if (r.on) c++
+    }
+    return rs.length + ":" + s + ":" + c + ":" + (rs.length ? rs[rs.length - 1].name : "")
+  }
+</script>
+
+<script lang="ts" host>
+  export function make(n: number) {
+    const out = []
+    for (let i = 0; i < n; i++) out.push({ id: i, v: i % 7, name: "row " + i, on: i % 3 === 0 })
+    return out
+  }
+</script>
+
+<button class="load" onclick={load}>load</button>
+<button class="bump" onclick={bump}>bump</button>
+<p class="summary">{summary ?? "…"}</p>

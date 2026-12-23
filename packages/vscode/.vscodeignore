@@ -1,0 +1,10 @@
+**
+!package.json
+!icon.png
+!language-configuration.json
+!syntaxes/**
+!dist/**
+!README.md
+!README.ja.md
+!LICENSE
+dist/*.LEGAL.txt

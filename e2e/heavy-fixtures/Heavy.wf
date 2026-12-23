@@ -1,0 +1,16 @@
+<script lang="ts">
+  let n = $state<i32>(20)
+  let fn = $state<() => number>(() => 1)
+  // Runs in the worker: fib is a function of this file.
+  let slow = $derived.heavy(fib(n))
+  // Stays on the main thread at run time: a function can't be copied to the worker.
+  let odd = $derived.heavy(fn() + n)
+
+  function fib(k: number): number {
+    return k < 2 ? k : fib(k - 1) + fib(k - 2)
+  }
+</script>
+
+<button class="inc" onclick={() => n++}>{n}</button>
+<p class="slow">{slow ?? "…"}</p>
+<p class="odd">{odd ?? "…"}</p>

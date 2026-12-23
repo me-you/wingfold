@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { createTable, getCoreRowModel, getSortedRowModel, flexRender } from "@wingfold/runtime/table";
+  import type { ColumnDef } from "@tanstack/table-core";
+
+  interface Person {
+    name: string;
+    age: number;
+  }
+  let { people }: { people: Person[] } = $props();
+
+  const columns: ColumnDef<Person>[] = [
+    { accessorKey: "name", header: "Name" },
+    { accessorKey: "age", header: "Age", cell: (c) => c.getValue() + " years" },
+  ];
+  let state = $state({});
+  const table = createTable({
+    get data() {
+      return people;
+    },
+    columns,
+    get state() {
+      return state;
+    },
+    onStateChange: (u: any) => (state = typeof u === "function" ? u(table.getState()) : u),
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+  });
+</script>
+
+<table>
+  <thead>
+    <tr>
+      {#each table.getHeaderGroups()[0].headers as h (h.id)}
+        <th onclick={h.column.getToggleSortingHandler()}>{flexRender(h.column.columnDef.header, h.getContext())}{h.column.getIsSorted() === "asc" ? " ↑" : h.column.getIsSorted() === "desc" ? " ↓" : ""}</th>
+      {/each}
+    </tr>
+  </thead>
+  <tbody>
+    {#each table.getRowModel().rows as row (row.id)}
+      <tr>
+        {#each row.getVisibleCells() as cell (cell.id)}
+          <td>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+        {/each}
+      </tr>
+    {/each}
+  </tbody>
+</table>

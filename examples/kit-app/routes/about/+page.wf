@@ -1,0 +1,15 @@
+<script lang="ts">
+  let { data }: { data: { what: string; note: Promise<string> } } = $props()
+  // A class chosen in code: its CSS rule stays (the build counts the strings in code).
+  const tone = data.what.length > 3 ? "tone-long" : "tone-short"
+</script>
+
+<h1 class="about {tone}">{data.what}</h1>
+<!-- Optimized at build time: WebP / AVIF widths, srcset, width / height, lazy. -->
+<img src="/harbor.jpg" alt="A photo of the harbor" class="hero">
+<img src="/harbor.jpg" alt="A small photo of the harbor" width="320" fetchpriority="high">
+{#await data.note}
+  <p class="note">…</p>
+{:then n}
+  <p class="note">{n}</p>
+{/await}

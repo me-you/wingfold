@@ -1,0 +1,10 @@
+<script lang="ts">
+  import { toggle, type Todo } from "./todos.wf.ts"
+  let { todo }: { todo: Todo } = $props()
+</script>
+
+<li class={todo.done ? "done" : ""} onclick={() => toggle(todo.id)}>{todo.title}</li>
+
+<style>
+  .done { text-decoration: line-through; }
+</style>

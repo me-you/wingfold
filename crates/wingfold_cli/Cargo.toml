@@ -1,0 +1,39 @@
+[package]
+name = "wingfold_cli"
+description = "The wingfold command (also `wf`): wingfold create, check, fmt, convert, kit build / dev, build, and the language tools."
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/wingfold_cli"
+readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "wingfold"
+path = "src/main.rs"
+
+# The short alias: the same command.
+[[bin]]
+name = "wf"
+path = "src/bin/wf.rs"
+
+[dependencies]
+wingfold_syntax.workspace = true
+wingfold_convert.workspace = true
+wingfold_ir.workspace = true
+wingfold_js.workspace = true
+wingfold_types.workspace = true
+wingfold_kit.workspace = true
+wingfold_rs.workspace = true
+serde_json.workspace = true
+# wingfold kit dev: on Ctrl+C, SIGTERM or SIGHUP, stop the app server it started.
+ctrlc = { version = "3.5", features = ["termination"] }
+
+# wingfold kit dev on Linux: the app server stops when Wingfold is gone (even after SIGKILL).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"

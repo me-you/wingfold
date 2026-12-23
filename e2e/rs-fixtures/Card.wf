@@ -1,0 +1,16 @@
+<script lang="ts">
+  import type { Snippet } from "@wingfold/runtime"
+  let { heading, n = 0, children }: { heading: string; n?: number; children?: Snippet } = $props()
+</script>
+
+<section>
+  <h2>{heading} ({n})</h2>
+  {#if children}
+    {@render children()}
+  {:else}
+    <p>no content</p>
+  {/if}
+</section>
+<style>
+  h2 { color: red; }
+</style>

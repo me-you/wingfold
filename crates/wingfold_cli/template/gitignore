@@ -1,0 +1,9 @@
+node_modules
+dist
+.wf
+# Written by wingfold kit build / wingfold kit dev
+app/$api.ts
+app/$env.ts
+app/$env.server.ts
+app/$i18n.ts
+.env

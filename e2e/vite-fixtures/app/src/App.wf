@@ -1,0 +1,17 @@
+<script lang="ts">
+  import Greeting from "./Greeting.wf"
+  import Counter from "./Counter.wf"
+  import NavLink from "./NavLink.wf"
+  import Ranking from "./Ranking.wf"
+  import Primes from "./Primes.wf"
+  import { todos, add } from "./todos.wf.ts"
+</script>
+
+<Greeting name="Hanako" tone="warm" count={3} />
+<Counter />
+<nav><NavLink href="/" label="Home" /> <NavLink href="/users/7" label="User 7" /></nav>
+<Ranking />
+<Primes />
+<button class="add" onclick={() => add("todo")}>add</button>
+<p class="todos">{todos.length} todos</p>
+<input class="typed" />

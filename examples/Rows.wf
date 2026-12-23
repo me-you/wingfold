@@ -1,0 +1,103 @@
+<script lang="ts">
+  // A keyed list edited every way a handler can: element edits, element swaps,
+  // splices, in-place sorts, new arrays with the same keys, and a derived view.
+  interface Row {
+    id: i32
+    label: string
+  }
+
+  let rows = $state<Row[]>([])
+  let selected = $state<i32>(0)
+  let visible = $derived(rows.filter(r => !r.label.endsWith("x")))
+
+  function fill() {
+    const out: Row[] = []
+    for (let i = 0; i < 20; i++) out.push({ id: i + 1, label: "r" + (i + 1) })
+    rows = out
+  }
+  function everyTenth() {
+    for (let i = 0; i < rows.length; i += 10) {
+      rows[i].label = rows[i].label + "!"
+    }
+  }
+  function swap() {
+    const t = rows[1]
+    rows[1] = rows[18]
+    rows[18] = t
+  }
+  function removeThird() {
+    rows.splice(2, 1)
+  }
+  function hideFirst() {
+    rows[0].label = rows[0].label + "x"
+  }
+  function relabel() {
+    rows = rows.map(r => ({ id: r.id, label: r.label.toUpperCase() }))
+  }
+  function sortDesc() {
+    rows.sort((a, b) => b.id - a.id)
+  }
+  // Writes through names that hold elements of the list.
+  function renameAll() {
+    rows.forEach(r => { r.label = r.label + "?" })
+  }
+  function markFive() {
+    const t = rows.find(r => r.id === 5)
+    if (t) t.label = t.label + "#"
+  }
+  function oddTilde() {
+    for (const r of rows) {
+      if (r.id % 2 === 1) r.label += "~"
+    }
+  }
+</script>
+
+<script lang="ts" host>
+  // How many times a row's label was read: shows which rows an edit re-rendered.
+  let reads = 0
+  let marks = 0
+  export function label(r: { label: string }) {
+    reads++
+    return r.label
+  }
+  // Reads of the selection cell of rows that are not selected.
+  export function mark(r: { id: number }) {
+    marks++
+    return ""
+  }
+  export function takeMarks() {
+    const n = marks
+    marks = 0
+    return n
+  }
+  export function takeReads() {
+    const n = reads
+    reads = 0
+    return n
+  }
+</script>
+
+<div>
+  <button id="fill" onclick={fill}>fill</button>
+  <button id="tenth" onclick={everyTenth}>tenth</button>
+  <button id="swap" onclick={swap}>swap</button>
+  <button id="remove" onclick={removeThird}>remove</button>
+  <button id="hide" onclick={hideFirst}>hide</button>
+  <button id="relabel" onclick={relabel}>relabel</button>
+  <button id="sort" onclick={sortDesc}>sort</button>
+  <button id="rename" onclick={renameAll}>rename</button>
+  <button id="five" onclick={markFive}>five</button>
+  <button id="tilde" onclick={oddTilde}>tilde</button>
+  <table>
+    <tbody id="all">
+      {#each rows as row (row.id)}
+        <tr class={selected === row.id ? "on" : ""} onclick={() => (selected = row.id)}><td>{row.id}</td><td>{label(row)}</td><td>{selected === row.id ? "*" : mark(row)}</td></tr>
+      {/each}
+    </tbody>
+  </table>
+  <ul id="visible">
+    {#each visible as row (row.id)}
+      <li>{row.label}</li>
+    {/each}
+  </ul>
+</div>

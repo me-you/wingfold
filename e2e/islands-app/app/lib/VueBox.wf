@@ -1,0 +1,13 @@
+<script lang="ts">
+  import { vue } from "@wingfold/runtime/vue";
+  import Counter from "./vue-counter.ts";
+
+  let label = $state("count");
+  let last = $state(0);
+  let el = $state<HTMLElement | null>(null);
+  $effect(() => vue(el, Counter, { label, start: 5, onChange: (n: number) => (last = n) }));
+</script>
+
+<button class="rename" onclick={() => (label = "total")}>rename</button>
+<p class="last">{last}</p>
+<div class="island" bind:this={el}></div>

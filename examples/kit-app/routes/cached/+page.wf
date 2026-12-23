@@ -1,0 +1,7 @@
+<script lang="ts">
+  let { data }: { data: { renders: number } } = $props()
+</script>
+
+<h1>A cached page</h1>
+<p class="renders">Renders: {data.renders}</p>
+<form method="post"><button>Send</button></form>

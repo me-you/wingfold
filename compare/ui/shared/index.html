@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>__NAME__</title>
+<link rel="stylesheet" href="/css/bench.css">
+<script>
+  // The moment the app has drawn its buttons (the same for every framework).
+  new MutationObserver((_, o) => { if (document.getElementById("run")) { window.__readyAt = performance.now(); o.disconnect(); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+</script>
+</head>
+<body>
+<div id="main"></div>
+<script type="module" src="__ENTRY__"></script>
+</body>
+</html>

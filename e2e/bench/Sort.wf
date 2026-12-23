@@ -1,0 +1,47 @@
+<script lang="ts">
+  interface P {
+    id: i32
+    score: f64
+    group: i32
+  }
+
+  let ps = $state<P[]>([])
+  let asc = $state(true)
+  let first = $derived(ps.length > 0 ? ps.reduce((m, p) => p.id === 0 ? p.score : m, -1) : -1)
+
+  function flip() {
+    if (asc) {
+      ps.sort((a, b) => a.group - b.group || a.score - b.score)
+    } else {
+      ps.sort((a, b) => b.score - a.score)
+    }
+    asc = !asc
+  }
+
+  // Keys that are not integers, alternating between two unrelated orders.
+  function flipFloat() {
+    if (asc) {
+      ps.sort((a, b) => a.score * 0.37 - b.score * 0.37)
+    } else {
+      ps.sort((a, b) => b.id * 0.37 - a.id * 0.37)
+    }
+    asc = !asc
+  }
+
+  async function load() {
+    ps = await make()
+  }
+</script>
+
+<script lang="ts" host>
+  export async function make() {
+    const out = []
+    for (let i = 0; i < 20000; i++) out.push({ id: i, score: (i * 7919) % 10007, group: i % 13 })
+    return out
+  }
+</script>
+
+<button class="load" onclick={load}>load</button>
+<button class="step" onclick={flip}>flip</button>
+<button class="fstep" onclick={flipFloat}>flip float</button>
+<p>{ps.length} {first}</p>

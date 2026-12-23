@@ -1,0 +1,19 @@
+[package]
+name = "{{name}}"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# Add features = ["mimalloc"] for a faster memory allocator (more requests per second for pages)
+wingfold_server = { {{wf_dep}} }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+{{extra_deps}}
+[dev-dependencies]
+serde_json = "1"
+
+[build-dependencies]
+wingfold_build = { {{wf_build_dep}} }
+
+[profile.release]
+lto = "thin"

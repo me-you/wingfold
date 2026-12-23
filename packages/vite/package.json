@@ -1,0 +1,30 @@
+{
+  "name": "@wingfold/vite",
+  "version": "0.1.0",
+  "description": "Wingfold for Vite: .wf components and .wf.ts modules in the dev server (hot updates, errors in the overlay) and in production builds.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    },
+    "./client": {
+      "types": "./client.d.ts"
+    }
+  },
+  "license": "MIT OR Apache-2.0",
+  "author": "me-you <m.ueda@yous-f.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/me-you/wingfold.git",
+    "directory": "packages/vite"
+  },
+  "peerDependencies": {
+    "vite": "^8.0.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

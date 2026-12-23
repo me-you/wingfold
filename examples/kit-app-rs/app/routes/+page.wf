@@ -1,0 +1,18 @@
+<script lang="ts">
+  import Counter from "../lib/Counter.wf"
+  import Width from "../lib/Width.wf"
+  import type { Data } from "./$types"
+  import { t, n } from "../$i18n.ts"
+  let { data }: { data: Data } = $props()
+</script>
+
+<h1>Welcome</h1>
+<p class="total">{data.total} people</p>
+<p class="count">{t("users.count", { count: data.total })} · {n(1234.5)}</p>
+<ul>
+  {#each data.users as u (u.id)}
+    <li><a href="/users/{u.id}">{u.name}</a></li>
+  {/each}
+</ul>
+<Counter start={1} />
+<Width start={1} />
