@@ -1,6 +1,6 @@
 {
   "name": "@wingfold/lsp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Language server for .wf files: diagnostics, hover, completion, go to definition, find references and rename from the TypeScript language service over the shadow TS of each component; CSS in <style>.",
   "type": "module",
   "bin": {

@@ -1,6 +1,6 @@
 {
   "name": "@wingfold/kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The server side of Wingfold Kit apps: routes, server rendering, actions, validation, API endpoints, sessions and testing helpers, with adapters for Node.js, Bun, Deno and Cloudflare Workers.",
   "type": "module",
   "exports": {

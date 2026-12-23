@@ -1,6 +1,6 @@
 {
   "name": "@wingfold/vite",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Wingfold for Vite: .wf components and .wf.ts modules in the dev server (hot updates, errors in the overlay) and in production builds.",
   "type": "module",
   "main": "./index.js",

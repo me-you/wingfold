@@ -2,12 +2,18 @@
   "name": "wingfold-vscode",
   "displayName": "Wingfold",
   "description": ".wf components: highlighting, and from the Wingfold language server: errors, hover, completion, go to definition, find references, rename, and CSS in <style>.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "wingfold",
   "icon": "icon.png",
   "homepage": "https://github.com/me-you/wingfold",
-  "bugs": { "url": "https://github.com/me-you/wingfold/issues" },
-  "keywords": ["wingfold", "wf", "lsp"],
+  "bugs": {
+    "url": "https://github.com/me-you/wingfold/issues"
+  },
+  "keywords": [
+    "wingfold",
+    "wf",
+    "lsp"
+  ],
   "license": "MIT OR Apache-2.0",
   "author": "me-you <m.ueda@yous-f.com>",
   "engines": {

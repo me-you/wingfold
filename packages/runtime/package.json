@@ -1,6 +1,6 @@
 {
   "name": "@wingfold/runtime",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The runtime of Wingfold components: reactivity, DOM updates, hydration, a client-side router and server rendering.",
   "type": "module",
   "main": "./src/index.ts",

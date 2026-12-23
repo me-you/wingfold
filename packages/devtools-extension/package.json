@@ -1,6 +1,6 @@
 {
   "name": "@wingfold/devtools-extension",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Wingfold DevTools: an extension that adds a Wingfold panel to the browser's developer tools (Chrome and Edge, Manifest V3). No build step.",
   "license": "MIT OR Apache-2.0",

@@ -3308,7 +3308,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_build"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "quote",
  "serde_json",
@@ -3321,7 +3321,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ctrlc",
  "libc",
@@ -3337,7 +3337,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_compiler"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3347,7 +3347,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_convert"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -3360,7 +3360,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_css"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brotli",
  "lightningcss",
@@ -3369,7 +3369,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_ir"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -3383,7 +3383,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_js"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -3404,7 +3404,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_kit"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brotli",
  "flate2",
@@ -3428,7 +3428,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_rs"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -3442,7 +3442,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "aes-gcm",
  "axum",
@@ -3469,14 +3469,14 @@ dependencies = [
 
 [[package]]
 name = "wingfold_syntax"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "wingfold_types"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
@@ -3487,7 +3487,7 @@ dependencies = [
 
 [[package]]
 name = "wingfold_wasm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "bytemod-proto",
  "oxc_allocator",

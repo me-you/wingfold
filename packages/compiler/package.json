@@ -1,6 +1,6 @@
 {
   "name": "@wingfold/compiler",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The Wingfold compiler for JavaScript tools: .wf components and .wf.ts modules to ES modules, with source maps.",
   "type": "module",
   "main": "./index.js",
