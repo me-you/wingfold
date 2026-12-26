@@ -118,6 +118,18 @@ impl Default for JsOptions {
     }
 }
 
+/// Who chose a component's engine, for messages and the debug panel.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum EngineChoice {
+    /// The build did (`--wasm`, `--static-js`, `--dynamic-js`).
+    #[default]
+    Build,
+    /// The component did (`engine="wasm"`, `worker`): what it says.
+    Component(String),
+    /// `Engine::Auto` did, and why.
+    Auto(String),
+}
+
 pub struct JsOutput {
     /// The ES module, or `None` if there were errors.
     pub code: Option<String>,
@@ -128,6 +140,8 @@ pub struct JsOutput {
     pub engine: Engine,
     /// Why `Auto` chose run-time tracking (`Js`) for this component.
     pub dynamic_reason: Option<String>,
+    /// Who chose `engine`, and why.
+    pub choice: EngineChoice,
     /// `$derived.heavy` values computed on the main thread, and why (the others run in a worker).
     pub heavy_main: Vec<String>,
     /// With `worker_files`: the worker of its `$derived.heavy` values, to write as `<Name>.heavy.js`.
@@ -155,6 +169,25 @@ impl JsOutput {
         format!("[{}]", items.join(", "))
     }
 
+    /// Development builds: the engine the component runs on and why, for the
+    /// debug panel, as JS (`{ on: "Wasm", by: "auto", why: "sorts an array" }`).
+    pub fn runs_js(&self) -> String {
+        let on = match (&self.wasm, self.engine) {
+            (None, _) => "JS",
+            (_, Engine::Wasm) => "Wasm",
+            _ => "static JS",
+        };
+        let (by, why) = match &self.choice {
+            EngineChoice::Build => ("build", ""),
+            EngineChoice::Component(why) => ("component", why.as_str()),
+            EngineChoice::Auto(why) => ("auto", why.as_str()),
+        };
+        format!(
+            "{{ on: {on:?}, by: {by:?}, why: {} }}",
+            serde_json::json!(why)
+        )
+    }
+
     /// Development builds: the names of the component's `$state`s and
     /// `$derived`s that JS keeps, and its engine's (a bundler may shorten them
     /// in the code), as `register` / `define` of the runtime take them.
@@ -176,10 +209,11 @@ impl JsOutput {
             v.join(", ")
         };
         format!(
-            "{{ state: [{}], derived: [{}], engine: {} }}",
+            "{{ state: [{}], derived: [{}], engine: {}, runs: {} }}",
             names("$.state("),
             names("$.derived("),
-            self.engine_names_js()
+            self.engine_names_js(),
+            self.runs_js()
         )
     }
 
@@ -199,6 +233,7 @@ fn fail(mut diagnostics: Vec<Diagnostic>, d: Diagnostic) -> JsOutput {
         wasm: None,
         engine: Engine::Js,
         dynamic_reason: None,
+        choice: Default::default(),
         heavy_main: Vec::new(),
         heavy_file: None,
         map: None,
@@ -506,6 +541,12 @@ pub fn compile_component(source: &str, name: &str, opts: &JsOptions) -> JsOutput
     out
 }
 
+/// Why `Auto` leaves a component to the JS runtime: nothing for an engine to run.
+pub const NOTHING_COMPILED: &str =
+    "no numeric value whose order of computation is known at compile time";
+/// Why `Auto` takes static JS.
+pub const NOTHING_HEAVY: &str = "no heavy computation: WASM would be as fast and add a download";
+
 fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutput {
     let built = build(source, name);
     let diags = built.diagnostics;
@@ -516,6 +557,7 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
             wasm: None,
             engine: opts.engine,
             dynamic_reason: None,
+            choice: Default::default(),
             heavy_main: Vec::new(),
             heavy_file: None,
             map: None,
@@ -529,6 +571,7 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
             wasm: None,
             engine: opts.engine,
             dynamic_reason: None,
+            choice: Default::default(),
             heavy_main: Vec::new(),
             heavy_file: None,
             map: None,
@@ -573,6 +616,19 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
         (Engine::Auto, _) if dynamic_reason.is_some() => Engine::Js,
         (Engine::Auto, _) => Engine::StaticJs,
         (e, _) => e,
+    };
+    let choice = match (opts.engine, wanted) {
+        (Engine::Auto, Some(e)) if e == "js" || plan.is_some() => {
+            EngineChoice::Component(format!("engine={e:?}"))
+        }
+        (Engine::Auto, _) if worker => EngineChoice::Component("worker".into()),
+        (Engine::Auto, _) => EngineChoice::Auto(match (&plan, &dynamic_reason) {
+            (None, _) => NOTHING_COMPILED.into(),
+            (Some(p), _) if p.heavy.is_some() => p.heavy.clone().unwrap(),
+            (_, Some(why)) => why.clone(),
+            _ => NOTHING_HEAVY.into(),
+        }),
+        _ => EngineChoice::Build,
     };
     if engine == Engine::Js {
         plan = None;
@@ -849,6 +905,7 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
             wasm: None,
             engine: Engine::Js,
             dynamic_reason: None,
+            choice: Default::default(),
             heavy_main: Vec::new(),
             heavy_file: None,
             map: None,
@@ -868,6 +925,7 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
             wasm: plan,
             engine,
             dynamic_reason,
+            choice,
             heavy_main,
             heavy_file,
             map,
@@ -1492,6 +1550,7 @@ pub fn compile_module(source: &str, file_name: &str, opts: &JsOptions) -> JsOutp
             wasm: None,
             engine: Engine::Js,
             dynamic_reason: None,
+            choice: Default::default(),
             heavy_main: Vec::new(),
             heavy_file: None,
             map: None,
@@ -1577,6 +1636,7 @@ pub fn compile_module(source: &str, file_name: &str, opts: &JsOptions) -> JsOutp
             wasm: None,
             engine: Engine::Js,
             dynamic_reason: None,
+            choice: Default::default(),
             heavy_main,
             heavy_file,
             map,

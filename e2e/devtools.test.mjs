@@ -1,4 +1,5 @@
-// The debug panel (packages/runtime/src/devtools.ts) and the engines: how often each component updated.
+// The debug panel (packages/runtime/src/devtools.ts) and the engines: how often each component
+// updated, and which engine it runs on and why.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -90,4 +91,22 @@ test("Flash updates shows the updates of WebAssembly components too", async () =
     window.Range.prototype.getClientRects = rects;
     window.Element.prototype.getBoundingClientRect = own;
   }
+});
+
+test("which engine each component runs on, and why", async () => {
+  const why = async (dir, name) => {
+    const c = await shown(dir, name);
+    const { row, detail } = c.select();
+    const { engine, engineWhy } = c.info();
+    assert.equal(row.querySelector(".tag").textContent, engine, "the label in the tree");
+    assert.ok(detail.textContent.includes(engineWhy), "the reason in the detail");
+    assert.deepEqual([c.snap().engine, c.snap().engineWhy], [engine, engineWhy], "the extension's");
+    return [engine, engineWhy];
+  };
+  assert.deepEqual(await why("auto", "Ranked"), ["Wasm", "auto → Wasm (sorts an array)"]);
+  assert.deepEqual(await why("auto", "RankedJs"), ["static JS", 'static JS (the component sets engine="js")']);
+  assert.deepEqual(await why("auto", "RankedWasm"), ["Wasm", 'Wasm (the component sets engine="wasm")']);
+  assert.deepEqual(await why("auto", "Plain"), ["JS", "auto → JS (a few values and no engine array: the smallest output)"]);
+  assert.deepEqual(await why("static-js", "Ranked"), ["static JS", "static JS (set for the whole build)"]);
+  assert.deepEqual(await why("wasm", "Plain"), ["Wasm", "Wasm (set for the whole build)"]);
 });

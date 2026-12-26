@@ -4,8 +4,8 @@
 //
 // - Components: the tree of the components on the page (each `.wf` file mounted)
 //   with the elements and text each one renders (or the components alone:
-//   "DOM" off), their props, `$state` (editable: type a value, Enter) and
-//   `$derived`; hovering a row outlines it on the page, "Pick on page" picks
+//   "DOM" off), the engine each runs on (and why, in the detail), their props,
+//   `$state` (editable: type a value, Enter) and `$derived`; hovering a row outlines it on the page, "Pick on page" picks
 //   the element clicked (and shows the component it belongs to).
 // The panel can be resized by dragging its left or top edge (or the corner);
 // the size is kept.
@@ -31,6 +31,7 @@ import { flush, get, hot, onDestroy, set, untrack, type Component, type Derived,
 import { engine_read, engine_write, type WasmInstance } from "./engine.ts";
 import { words } from "./blocks.ts";
 import { dev, type How } from "./dev-hooks.ts";
+import type { Names, Runs } from "./hot.ts";
 import { HEADER_WORDS, Op } from "./ops.ts";
 
 interface Owner {
@@ -48,6 +49,8 @@ interface Inst {
   deriveds: { name: string; get: () => unknown }[];
   /** Engine slots and what the Updates tab last saw of them. */
   engine?: { inst: WasmInstance; states: [string, number][]; last: Map<number, string>; wrote: boolean };
+  /** The engine it runs on, and why (from the compiler). */
+  runs?: Runs;
   alive: boolean;
   /** Times one of its effects ran again, or its engine wrote the page (its DOM updated). */
   updates: number;
@@ -123,7 +126,7 @@ export function created(
    * The names, from the compiler (a bundler may shorten them in the code): signals in
    * order of creation, and the engine's slots (`[name, derived]` by slot number).
    */
-  names?: { state?: string[]; derived?: string[]; engine?: [string, boolean][] },
+  names?: Names,
   /** The component's static-JS / WASM engine instance, if it has one. */
   engine?: WasmInstance | null,
 ): void {
@@ -143,6 +146,7 @@ export function created(
     // The script's own come first; signals made later while rendering ({#each} rows…) are the runtime's.
     states: states.slice(0, sn.length).map((s, i) => ({ name: sn[i], get: () => s.v, set: (v: unknown) => (set(s, v), flush()) })),
     deriveds: own.map((d, i) => ({ name: dn[i], get: () => get(d) })),
+    runs: names?.runs,
     alive: true,
     updates: 0,
   };
@@ -315,7 +319,17 @@ function summary(i: Inst) {
     state: Object.fromEntries(i.states.map((x) => [x.name, read(x.get)])),
     derived: Object.fromEntries(i.deriveds.map((x) => [x.name, read(x.get)])),
     updates: i.updates,
+    engine: i.runs?.on ?? null,
+    engineWhy: runsText(i),
   };
+}
+
+/** `auto → Wasm (sorts an array)`; `Wasm (the component sets engine="wasm")`; `static JS (set for the whole build)`. */
+function runsText(i: Inst): string | null {
+  const r = i.runs;
+  if (!r) return null;
+  if (r.by === "auto") return `auto → ${r.on} (${r.why})`;
+  return `${r.on} (${r.by === "component" ? `the component sets ${r.why}` : "set for the whole build"})`;
 }
 
 /** Everything the extension's panel shows, as JSON (values as text). */
@@ -335,6 +349,8 @@ function snapshot() {
       file: i.file,
       parent: instOf(i.owner, true)?.id ?? null,
       updates: i.updates,
+      engine: i.runs?.on ?? null,
+      engineWhy: runsText(i),
       props: Object.keys(i.props).map((k) => [k, preview(read(() => i.props[k]()))]),
       state: i.states.map((x) => [x.name, editable(read(x.get))]),
       derived: i.deriveds.map((x) => [x.name, preview(read(x.get))]),
@@ -871,6 +887,7 @@ function renderTree(body: HTMLElement): void {
       " ",
       el("span", { class: "dim" }, i.file),
     );
+    if (i.runs) r.append(" ", el("span", { class: "tag", title: runsText(i)! }, i.runs.on));
     if (i.updates) r.append(" ", el("span", { class: "n", title: "Times updated" }, `×${i.updates}`));
     const toggle = () => {
       if (folded) foldedInsts.delete(i.id);
@@ -1023,6 +1040,8 @@ function renderNode(d: HTMLElement, n: Node): void {
 
 function renderDetail(d: HTMLElement, i: Inst): void {
   d.append(el("div", {}, el("span", { class: "name" }, `<${i.name}>`), " ", el("span", { class: "dim" }, i.file)));
+  const why = runsText(i);
+  if (why) d.append(el("h3", {}, "engine"), el("div", {}, why));
   const pk = Object.keys(i.props);
   if (pk.length) {
     d.append(el("h3", {}, "props"));

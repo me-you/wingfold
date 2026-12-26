@@ -15,7 +15,7 @@ To work on the extension itself, load this folder with "Load unpacked" in `chrom
 
 ## What it does
 
-- **Components**: the tree of components (which file each comes from, how often it updated). Pick one to see its props, `$state` and `$derived`
+- **Components**: the tree of components (which file each comes from, the engine it runs on, how often it updated). Pick one to see its props, `$state` and `$derived`
   - Enter JSON and press Enter to change a `$state`
   - Hovering a row outlines the component on the page
   - Press "Pick on page", then click an element on the page to pick its component

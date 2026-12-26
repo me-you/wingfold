@@ -48,6 +48,7 @@ use std::process::ExitCode;
 mod create;
 
 use wingfold_ir::*;
+use wingfold_js::EngineChoice;
 
 pub(crate) fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1612,21 +1613,19 @@ fn build_cmd(args: &[String]) -> ExitCode {
                         ("static JS", String::new())
                     };
                     if opts.engine == wingfold_js::Engine::Auto {
-                        let chosen = std::fs::read_to_string(file)
-                            .ok()
-                            .and_then(|src| wingfold_syntax::parse(&src).ok())
-                            .and_then(|d| d.script.and_then(|s| s.engine));
-                        match (&chosen, &plan.heavy, out.engine) {
-                            (Some(e), _, _) => eprintln!("  auto → {label} (the component sets engine=\"{e}\")"),
-                            (None, Some(why), _) => {
-                                eprintln!("  auto → WASM ({why})");
-                                if !in_worker {
+                        match &out.choice {
+                            // `worker` already said where it goes (WASM, in the Worker).
+                            EngineChoice::Component(how) if how == "worker" => {}
+                            EngineChoice::Component(how) => {
+                                eprintln!("  auto → {label} (the component sets {how})")
+                            }
+                            EngineChoice::Auto(why) => {
+                                eprintln!("  auto → {label} ({why})");
+                                if plan.heavy.is_some() {
                                     eprintln!("  hint: <script lang=\"ts\" worker> runs this computation in a Worker, so it doesn't block the main thread");
                                 }
                             }
-                            // `worker` already said where it goes (WASM, in the Worker).
-                            (None, None, wingfold_js::Engine::Wasm) if in_worker => {}
-                            (None, None, _) => eprintln!("  auto → static JS (no heavy computation: WASM would be as fast and add a download)"),
+                            EngineChoice::Build => {}
                         }
                     }
                     eprintln!(
@@ -1651,7 +1650,10 @@ fn build_cmd(args: &[String]) -> ExitCode {
                         let _ = std::fs::write(dest_dir.join(format!("{stem}.wat")), &plan.wat);
                     }
                 } else if opts.engine != wingfold_js::Engine::Js && base.ends_with(".wf") {
-                    eprintln!("  no numeric value whose order of computation is known at compile time: all JS with run-time tracking");
+                    eprintln!(
+                        "  {}: all JS with run-time tracking",
+                        wingfold_js::NOTHING_COMPILED
+                    );
                 }
             }
             None => failed = true,

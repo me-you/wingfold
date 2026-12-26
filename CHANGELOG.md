@@ -16,6 +16,11 @@ project follows [Semantic Versioning](https://semver.org/).
 - The debug panel and the DevTools extension count (`×N`) and flash the updates of components whose
   engine writes the page itself (WebAssembly, static JS).
 
+### Added
+
+- The debug panel and the DevTools extension show the engine each component runs on (`JS`,
+  `static JS`, `Wasm`) and why.
+
 ## [0.1.1] - 2026-12-24
 
 ### Fixed

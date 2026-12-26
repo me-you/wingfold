@@ -44,7 +44,7 @@ export interface CompileResult {
   wasm: Uint8Array | null;
   /** The worker of its `$derived.heavy` values (with `workerFiles`). */
   heavy: string | null;
-  /** Names of its `$state`s and `$derived`s, as code, for `define` of `@wingfold/runtime/hot`. */
+  /** Names of its `$state`s and `$derived`s, and the engine it runs on, as code, for `define` of `@wingfold/runtime/hot`. */
   names: string | null;
   diagnostics: Diagnostic[];
 }

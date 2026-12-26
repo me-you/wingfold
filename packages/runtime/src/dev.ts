@@ -12,7 +12,7 @@
 import { hot, type Component, type Derived, type Props, type Signal } from "./index.ts";
 import type { WasmInstance } from "./engine.ts";
 import { created, start } from "./devtools.ts";
-import { onCreated } from "./hot.ts";
+import { onCreated, type Names } from "./hot.ts";
 
 /** `@wingfold/vite` with `devtools: true`: the panel for components updated in place (hot.ts). */
 export function attach(): void {
@@ -20,7 +20,7 @@ export function attach(): void {
   onCreated(created);
 }
 
-export function register(file: string, impl: Component, names?: { state?: string[]; derived?: string[]; engine?: [string, boolean][] }): Component {
+export function register(file: string, impl: Component, names?: Names): Component {
   start({ kit: false });
   return ((props: Props) => {
     const states: Signal<unknown>[] = [];

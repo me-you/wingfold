@@ -15,8 +15,15 @@
 import { flush, hot, onDestroy, type Component, type Derived, type Props, type Signal } from "./index.ts";
 import { engine_read, engine_write, type WasmInstance } from "./engine.ts";
 
-/** From the compiler: the names of a component's `$state`s, `$derived`s and engine slots. */
-export type Names = { state?: string[]; derived?: string[]; engine?: [string, boolean][] };
+/** From the compiler: the engine a component runs on (`JS`, `static JS`, `Wasm`), who chose it, and why. */
+export interface Runs {
+  on: string;
+  by: "auto" | "component" | "build";
+  why: string;
+}
+
+/** From the compiler: the names of a component's `$state`s, `$derived`s and engine slots, and its engine. */
+export type Names = { state?: string[]; derived?: string[]; engine?: [string, boolean][]; runs?: Runs };
 
 interface Entry {
   impl: Component;

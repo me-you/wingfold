@@ -569,7 +569,7 @@ fn client_runtime() -> String {
 
 /// `wingfold kit dev`: a component module whose default export is the stand-in of
 /// hmr.js (swapped for the newest code of the file after an edit).
-fn hot_module(code: &str, engine: &str) -> String {
+fn hot_module(code: &str, engine: &str, runs: &str) -> String {
     if !code.contains("export default function ") {
         return code.to_string();
     }
@@ -578,7 +578,7 @@ fn hot_module(code: &str, engine: &str) -> String {
         "const __wf_default = function ",
         1,
     );
-    format!("import {{ register as __wf_register }} from \"/_wf/runtime/hmr.js\";\n{body}\nexport default __wf_register(import.meta.url, __wf_default, {{ engine: {engine} }});\n")
+    format!("import {{ register as __wf_register }} from \"/_wf/runtime/hmr.js\";\n{body}\nexport default __wf_register(import.meta.url, __wf_default, {{ engine: {engine}, runs: {runs} }});\n")
 }
 
 /// The client module `spec` names in module `from` (`app/routes/+page.js`): `app/…` or `runtime/…`.
@@ -824,6 +824,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                     wasm: None,
                     engine: Engine::Js,
                     dynamic_reason: None,
+                    choice: Default::default(),
                     heavy_main: Vec::new(),
                     heavy_file: None,
                     map: None,
@@ -839,6 +840,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                     wasm: None,
                     engine: Engine::Js,
                     dynamic_reason: None,
+                    choice: Default::default(),
                     heavy_main: Vec::new(),
                     heavy_file: None,
                     map: None,
@@ -913,6 +915,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
             let Some(out) = out else { continue };
             let hot = opts.dev_reload.is_some() && name.ends_with(".wf");
             let engine_names = out.engine_names_js();
+            let runs = out.runs_js();
             match out.code.map(|c| prep.code(rel, c)).map(|c| {
                 // Only the module specifiers are rewritten (imports, re-exports, `import("…")`):
                 // the same text inside a string or a comment stays as it is.
@@ -950,7 +953,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                     }
                 });
                 if !on_server && hot {
-                    hot_module(&c, &engine_names)
+                    hot_module(&c, &engine_names, &runs)
                 } else {
                     c
                 }

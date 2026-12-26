@@ -125,6 +125,7 @@ test("wingfold kit dev: components swapped with their state, CSS swapped, data f
     const counterInst = all.find((i) => i.file === "app/lib/Counter.wf");
     assert.ok(counterInst, "the counter, by its file");
     assert.deepEqual(counterInst.state, { count: 5 });
+    assert.deepEqual([counterInst.engine, counterInst.engineWhy], ["JS", "auto → JS (no numeric value whose order of computation is known at compile time)"]);
     const pageInst = all.find((i) => i.file === "app/routes/+page.wf");
     const layoutInst = all.find((i) => i.file === "app/routes/+layout.wf");
     assert.equal(layoutInst.parent, null, "the layout at the top");
@@ -184,9 +185,11 @@ test("wingfold kit dev: components swapped with their state, CSS swapped, data f
     const row = (file) => [...pd.querySelectorAll(".row")].find((r) => r.textContent.includes(file));
     await until(() => row("app/lib/Counter.wf"), "the extension's panel lists the components");
     assert.ok(pd.documentElement.classList.contains("dark"), "the DevTools theme");
+    assert.equal(row("app/lib/Counter.wf").querySelector(".tag").textContent, "JS", "its engine");
     row("app/lib/Counter.wf").dispatchEvent(new ext1.window.MouseEvent("click"));
     const extField = () => pd.querySelector('input[aria-label="count"]');
     assert.equal(extField().value, "5");
+    assert.match(pd.querySelector(".detail").textContent, /auto → JS \(/, "and why");
     extField().value = "7";
     extField().dispatchEvent(new ext1.window.KeyboardEvent("keydown", { key: "Enter" }));
     await until(() => button().textContent === "Clicks: 7", "written from the extension");
