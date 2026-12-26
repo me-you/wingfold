@@ -1283,7 +1283,10 @@ export default function Counter($$props) {
 
 - 読み書きの書き換え：`count` → `$.get(count)`、`count = v` → `$.set(…)`、`count++` → `$.update(…)`、`list.push(x)` → `$.mutate(list, …)`
 - 静的な HTML は `<template>` から一括複製。変化する箇所だけに effect を張る（仮想 DOM なし）
-- イベントは種類ごとに document へ1つだけ登録（委譲）し、ハンドラの直後に同期で反映
+- バブルするよく使うイベント（`click`・`input`・`keydown`・`pointerdown` など）は、種類ごとに document へ1つだけ登録（委譲）する。それ以外（`focus`・`load`・`close`・`scroll`・独自イベントなど）は要素に直接登録する。どちらも `event.currentTarget` はハンドラを書いた要素で、変更はハンドラの直後に同期で反映する
+    - 直接登録したハンドラは、委譲したハンドラより先に動くことがある（内側の要素に書いたものより先のこともある）。委譲したハンドラは、イベントが document に届いたときに動くため
+    - サーバーで描画した画像の `load`・`error` は、ハイドレーションの前に起きていると届かない。`bind:this` で受けた要素の `img.complete` を `$effect` で確かめる
+    - 画面の更新そのものが起こしたイベント（フォーカス中の入力欄を動かしたときの Chrome の `blur` など）は、更新の直後に処理する。更新で要素が消えたときは、ハンドラを呼ばない
 - `{#each}` はキーで行を再利用し、位置がずれた行だけを移動
 - `<style>` はセレクタを書き換えてコンポーネント内に限定（`:global()` で除外）
 

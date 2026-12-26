@@ -536,6 +536,7 @@ test("a component", async () => {
 - Changing `let count = 0` in `onclick` does not update the page → `$state(0)`
 - Arrays are fine with `list.push(x)` and `list[i].done = true` (both update the page). Passing an element to another function that changes it there may go unnoticed → write it as `list[i]…` in that function, or assign a new array
 - `$derived` cannot hold statements (`if`, `for`) → make it an expression that calls a function
+- `onload` / `onerror` of a server-rendered `<img>` may never run: the image can finish before hydration → also check `img.complete` in `$effect` (with `bind:this`)
 - `$effect` does not run in server rendering. Pass values the first HTML needs from `load`
 - `$state` in a `.wf.ts` is shared across requests on the server → never put per-user values in it
 - Do not `fetch` your own API from `load` in `+page.ts` → call the function directly

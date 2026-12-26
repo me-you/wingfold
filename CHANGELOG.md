@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Handlers of events that do not bubble (`onclose`, `oncancel`, `onload`, `onerror`, `onfocus`,
+  `onblur`, `onscroll`, custom events and so on) are called. They never were.
+- `event.currentTarget` in a handler is the element the handler is written on, not `document`.
+- With `engine="wasm"`, an event a custom element sends as it is placed by an `{#if}` or `{#each}`
+  reaches its handler.
+
 ## [0.1.1] - 2026-12-24
 
 ### Fixed

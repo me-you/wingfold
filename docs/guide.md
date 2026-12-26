@@ -1268,7 +1268,10 @@ export default function Counter($$props) {
 
 - Reads and writes are rewritten: `count` → `$.get(count)`, `count = v` → `$.set(…)`, `count++` → `$.update(…)`, `list.push(x)` → `$.mutate(list, …)`
 - Static HTML is cloned at once from a `<template>`. Effects are set up only for the places that change (no virtual DOM)
-- Events are registered once per type on the document (delegation) and applied synchronously right after the handler
+- Common events that bubble (`click`, `input`, `keydown`, `pointerdown` and so on) are registered once per type on the document (delegation). All others (`focus`, `load`, `close`, `scroll`, custom events and so on) are registered on the element itself. Either way `event.currentTarget` is the element the handler is written on, and changes are applied synchronously right after the handler
+    - A handler registered on the element can run before a delegated one, even one on an element inside it: delegated handlers run when the event reaches the document
+    - `load` and `error` of a server-rendered image do not arrive if they happened before hydration. Check `img.complete` in an `$effect` (with `bind:this`)
+    - An event caused by the page's own update (`blur` when Chrome moves a focused field, say) is handled right after the update; if the update removed the element, its handler does not run
 - `{#each}` reuses rows by key and moves only rows whose position changed
 - `<style>` selectors are rewritten to stay inside the component (`:global()` opts out)
 

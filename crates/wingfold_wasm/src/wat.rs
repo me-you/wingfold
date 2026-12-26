@@ -979,7 +979,8 @@ fn if_site(fx: &mut Fx, site: &crate::IfSite, off: u32, b: &mut String) {
             "      (if (i32.eq (local.get $cur) (i32.const {j})) (then {out}))"
         );
     }
-    // The new branch in the other region: copied, put in place, filled in.
+    // The new branch in the other region: copied, filled in, put in place (last, so that
+    // an event a custom element sends as it is placed finds its handler).
     let _ = writeln!(b, "      (i32.store offset={} (local.get $p) (i32.xor (i32.load offset={} (local.get $p)) (i32.const 1)))", off + 4, off + 4);
     let _ = writeln!(
         b,
@@ -992,8 +993,9 @@ fn if_site(fx: &mut Fx, site: &crate::IfSite, off: u32, b: &mut String) {
     );
     for (j, (_, blk)) in site.branches.iter().enumerate() {
         let mut out = format!(
-            "(call $c2 (i32.const {}) (local.get $bb) (i32.const {})) (call $c2 (i32.const {}) (local.get $bb) (i32.const {}))",
-            op::CLONE_TEMPLATE, blk.tpl, op::PLACE, site.anchor
+            "(call $c2 (i32.const {}) (local.get $bb) (i32.const {}))",
+            op::CLONE_TEMPLATE,
+            blk.tpl
         );
         for (mark, ty, h, _) in &blk.events {
             let _ = write!(
@@ -1007,6 +1009,12 @@ fn if_site(fx: &mut Fx, site: &crate::IfSite, off: u32, b: &mut String) {
             out.push(' ');
             out.push_str(&bind_cmd(fx, *op, &node(*mark), *name, e));
         }
+        let _ = write!(
+            out,
+            " (call $c2 (i32.const {}) (local.get $bb) (i32.const {}))",
+            op::PLACE,
+            site.anchor
+        );
         let _ = writeln!(
             b,
             "      (if (i32.eq (local.get $bi) (i32.const {j})) (then {out}))"
@@ -1169,16 +1177,16 @@ fn each_site(n: u32, prog: &Program, s: usize, so: u32) -> String {
         },
     );
     // A new row for the record at `$o` (position `$j`) into entry `$e`; with
-    // `$place`, put in front of `$ref` at once (hydration takes over a row at
-    // its copy and placing, so they stay together in a batch).
+    // `$place`, put in front of `$ref` once it is filled in, as a branch is
+    // (hydration takes over a row at its copy and placing, so they stay
+    // together in a batch).
     let create_fn = func(n, prog, &format!("$C{s} (param $p i32) (param $e i32) (param $o i32) (param $j i32) (param $rec i32) (param $ref i32) (param $place i32)"), "(local $bb i32)", |fx| {
         let mut b = format!(
-            "    (local.set $bb (call $id_get (local.get $p) (i32.const {so}) (i32.const {size}))) (f64.store (local.get $e) {kv}) (f64.store offset=8 (local.get $e) {r}) (i32.store offset=16 (local.get $e) (local.get $bb)) {need}\n    (call $c2 (i32.const {clone}) (local.get $bb) (i32.const {tpl}))\n    (if (local.get $place) (then (call $c2 (i32.const {place}) (local.get $bb) (local.get $ref))))\n",
+            "    (local.set $bb (call $id_get (local.get $p) (i32.const {so}) (i32.const {size}))) (f64.store (local.get $e) {kv}) (f64.store offset=8 (local.get $e) {r}) (i32.store offset=16 (local.get $e) (local.get $bb)) {need}\n    (call $c2 (i32.const {clone}) (local.get $bb) (i32.const {tpl}))\n",
             kv = key("(local.get $o)", "(local.get $j)"),
             r = rev("(local.get $o)"),
             clone = op::CLONE_TEMPLATE,
             tpl = row.tpl,
-            place = op::PLACE,
         );
         for (mark, ty, h, keyed) in &row.events {
             if *keyed {
@@ -1190,6 +1198,7 @@ fn each_site(n: u32, prog: &Program, s: usize, so: u32) -> String {
         for (mark, op, name, e, _) in &row.binds {
             let _ = writeln!(b, "    {}", bind_cmd(fx, *op, &node(*mark), *name, e));
         }
+        let _ = writeln!(b, "    (if (local.get $place) (then (call $c2 (i32.const {}) (local.get $bb) (local.get $ref))))", op::PLACE);
         b
     });
     let main = func(n, prog, &format!("$E{s} (param $p i32) (param $all i32)"),
