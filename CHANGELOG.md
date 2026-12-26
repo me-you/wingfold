@@ -13,6 +13,8 @@ project follows [Semantic Versioning](https://semver.org/).
 - `event.currentTarget` in a handler is the element the handler is written on, not `document`.
 - With `engine="wasm"`, an event a custom element sends as it is placed by an `{#if}` or `{#each}`
   reaches its handler.
+- The VS Code extension no longer colors the `>` of a comparison or an arrow function as an unmatched
+  bracket.
 - The debug panel and the DevTools extension count (`×N`) and flash the updates of components whose
   engine writes the page itself (WebAssembly, static JS).
 

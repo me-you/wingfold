@@ -49,7 +49,14 @@
           "source.ts": "typescript",
           "meta.embedded.expression.wf": "typescript",
           "source.css": "css"
-        }
+        },
+        "unbalancedBracketScopes": [
+          "keyword.operator.relational",
+          "storage.type.function.arrow",
+          "keyword.operator.bitwise.shift",
+          "keyword.operator.assignment.compound.bitwise.ts",
+          "meta.brace.angle"
+        ]
       }
     ],
     "configuration": {
