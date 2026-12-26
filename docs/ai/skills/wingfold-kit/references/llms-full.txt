@@ -32,6 +32,7 @@ wingfold kit dev app --port 3000    # development server (HMR on save; --runtime
 wingfold kit build app --out dist   # production build (node dist/server/node.js, bun dist/server/bun.js, deno run --allow-net --allow-read --allow-env dist/server/deno.js; Workers: dist/server/workers.js)
                                     # "runtimes": ["workers", "bun"] in app/wf.json (or --runtime bun,workers) writes only those entries
                                     # Vercel and Netlify are detected inside their builds (or --adapter vercel|netlify). Leapcell and other Node hosts: npm start (listens on PORT)
+wingfold kit run app cleanup --days 7  # a command of app/commands (without a name: the list); from a build: node dist/server/run.js cleanup --days 7
 wingfold check app --types          # Wingfold errors and TypeScript errors (at .wf lines and columns)
 wingfold check app --types --json   # the same as one JSON object on stdout (for AI and tools; exit code 1 on errors)
 wingfold fmt app                    # re-indents the markup (--check only checks)
@@ -184,7 +185,7 @@ They have to be the value of a variable: `return { n: $state(0) }` is an error (
 
 ```text
 app/
-  wf.json                        settings (openapi, csrf, env, i18n, css, images); optional
+  wf.json                        settings (openapi, csrf, env, i18n, css, images, timezone); optional
   hooks.ts                       before and after every request (export const handle)
   .env                           read by wingfold kit dev and for public values at build time
   static/                        served at the same path (static/favicon.svg → /favicon.svg)
@@ -200,10 +201,11 @@ app/
     api/notes/+server.ts         an API (export const GET / POST / …)
     chat/[room]/+socket.ts       a WebSocket (export default socket(…))
     (group)/…                    folders in ( ) are not part of the URL
+  commands/db/seed.ts            the command db:seed, run by hand or on a schedule (export const run)
   $api.ts $env.ts $env.server.ts $i18n.ts   ← written by build, dev and check --types (do not edit)
 ```
 
-`+page.ts`, `+layout.ts`, `+server.ts`, `+socket.ts`, `+middleware.ts`, `hooks.ts` and `*.server.ts` run only on the server.
+`+page.ts`, `+layout.ts`, `+server.ts`, `+socket.ts`, `+middleware.ts`, `hooks.ts`, `commands/` and `*.server.ts` run only on the server.
 
 ---
 
@@ -490,6 +492,27 @@ export default socket(
 );
 ```
 
+### Commands and schedules (`app/commands`)
+
+```ts
+// check: commands/cleanup.ts
+import { command, v } from "@wingfold/kit";
+
+export const description = "Delete old notes";
+export const schedule = "0 3 * * *"; // optional; a plain string
+
+export const run = command({ days: v.int({ min: 1 }).default(30), dryRun: v.boolean() }, async ({ args, signal, scheduledAt }) => {
+  // args: { days: number; dryRun: boolean }; signal: aborted on Ctrl+C / SIGTERM; scheduledAt: Date, or undefined by hand
+  console.log(args.days, args.dryRun, signal.aborted, scheduledAt?.toISOString());
+});
+```
+
+- Run it: `wingfold kit run app cleanup --days 7 --dry-run`, or `node dist/server/run.js cleanup` from a build. The file's path is the name (`commands/db/seed.ts` → `db:seed`; lowercase letters, digits, `-`). Shared code in `commands/` starts with `_`
+- Without arguments: `export async function run() { … }`. There is no `ctx` and no `hooks.ts`: put shared work in `lib/*.server.ts` and call it from both sides
+- `schedule`: five fields of numbers, `*`, `,`, `-`, `/`; days of the week 0-6 from Sunday; not a day of the month and a day of the week together; no `MON` or `@daily`. In UTC, or in `"timezone": "Asia/Tokyo"` of `app/wf.json`. A scheduled command has to run without arguments
+- On a server: `node dist/server/cron.js`, one process only, next to the web server (never `setInterval` in the web server). Workers: put the cron triggers the build shows into the Wrangler configuration; `import { env } from "cloudflare:workers"` (KV, D1) also works in `wingfold kit run`, with the local data of `wrangler dev`, when the project has Wrangler installed. Vercel and Netlify: nothing to do
+- A run may come twice: make it harmless
+
 ### Tests (`@wingfold/kit/test`)
 
 Calls the same build as production inside the test process (no server is started). `npm test` = `node --test` (`.ts` runs as it is on Node 22.18 and later). A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
@@ -519,6 +542,10 @@ test("load directly", async () => {
   const mod = await app.module<typeof import("../app/routes/+page.ts")>("app/routes/+page.ts");
   const data = await mod.load(app.ctx({ path: "/", params: {}, cookies: { name: "a" } }));
   assert.ok(data);
+});
+
+test("a command", async () => {
+  await app.run("cleanup", { days: 1 }); // the arguments as an object, checked as on the command line
 });
 
 test("a component", async () => {
@@ -603,7 +630,8 @@ wingfold kit dev app           # rebuilds on change
 - WebSocket: write `open(ws)`, `message(ws, m: T)` and `close(ws)` in `+socket.rs`. Rooms with `ws.subscribe(topic)` / `publish(topic, &v)`. `pub type Out` and `pub type Query` type `$api.ts`
 - OpenAPI: `"openapi": { "title", "version", "docs" }` in `app/wf.json` → `/openapi.json` (`///` comments become descriptions)
 - Uploads: `let m = ctx.multipart().await?; m.file("file")`, `m.field("note")`
-- Tests: send `.get`, `.data`, `.post_json`, `.post_form`, `.delete` to `wingfold_server::test::TestApp::new(crate::app())` (it keeps cookies). Inspect replies with `.status`, `.json()`, `.props()`. Runs with `cargo test`
+- Commands: `app/commands/cleanup.rs` with `pub async fn run(cmd: Command, args: Args) -> Result<()>` (both optional; `#[derive(Deserialize)] pub struct Args` in the same file), `pub const DESCRIPTION: &str`, `pub const SCHEDULE: &str`. `cargo run -- run cleanup --days 7`; `my-app cron` runs the scheduled ones (one process only). `cmd.stopped().await`, `cmd.scheduled_at`
+- Tests: send `.get`, `.data`, `.post_json`, `.post_form`, `.delete` to `wingfold_server::test::TestApp::new(crate::app())` (it keeps cookies). Inspect replies with `.status`, `.json()`, `.props()`. A command: `.run("cleanup", json!({ "days": 1 }))`. Runs with `cargo test`
 
 ```rust
 use wingfold_server::prelude::*;

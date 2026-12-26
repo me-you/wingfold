@@ -45,7 +45,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cd e2e && npm install && node --test          # all e2e tests (takes a few minutes)
 cd e2e && node --test kit.test.mjs            # one file
 cd e2e && node --test --test-name-pattern="i18n" kit.test.mjs
-cd e2e/workers && npm test                    # workerd: both run.mjs and kit.mjs
+cd e2e/workers && npm test                    # workerd: run.mjs, kit.mjs, cron.mjs and bindings.mjs
 e2e/node_modules/typescript/bin/tsc -p packages/kit   # type-check Kit (TypeScript 7; ts5/bin/tsc is 5.9, and so is .bin/tsc)
 cargo build --release                         # compare/ uses the release build
 ```
@@ -154,6 +154,7 @@ Published with the other npm packages: `scripts/npm-pack.mjs` bundles `packages/
 - **Workers limitations:** a WebSocket cannot be written to from another request; environment variables come from `cloudflare:workers` (`workers.ts`).
 - **Benchmarks** in `compare/` use `target/release/wingfold`: run `cargo build --release` first. Revert the `compare/*/results/*.json` files a run rewrites unless you are updating the comparison.
 - **`packages/kit/test/` (`@wingfold/kit/test`) is plain JavaScript with `.d.ts`**, because Node does not run `.ts` inside `node_modules`.
+- **Schedules are read in three places:** `crates/wingfold_kit/src/commands.rs` (the check, and UTC for the platforms), `packages/kit/src/schedule.ts` and `crates/wingfold_server/src/command.rs`. They must agree.
 - **Deployment output** lives in `crates/wingfold_kit/src/deploy.rs` (Vercel's `.vercel/output`, Netlify's `.netlify/v1`).
 - **e2e ports:** `kit.test.mjs` uses 3201–3215, `dist.test.mjs` 3216, `deploy.test.mjs` 3217, `dev.test.mjs` 3471. New tests take a free number.
 - **The Rust server's HTML must match the TypeScript server's byte for byte** (`e2e/rs-ssr.test.mjs`). If you change the output of `wingfold_js/src/ssr.rs`, change `wingfold_rs` the same way.

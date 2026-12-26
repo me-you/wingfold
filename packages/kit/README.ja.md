@@ -31,7 +31,7 @@ export async function load({ params }: Ctx) {
 
 | import | 内容 |
 |---|---|
-| `@wingfold/kit` | アプリのコードで使うもの：`error`・`redirect`・`fail`・`v`（検証）・`endpoint`・`session`・`socket` と、その型 |
+| `@wingfold/kit` | アプリのコードで使うもの：`error`・`redirect`・`fail`・`v`（検証）・`endpoint`・`session`・`socket`・`command` と、その型 |
 | `@wingfold/kit/test` | テスト用の関数：`testApp` |
 | `@wingfold/kit/node`・`/bun`・`/deno`・`/workers` | アダプター（`wingfold kit build` が書き出す入口のファイルが読み込む） |
 

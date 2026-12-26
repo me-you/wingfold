@@ -38,5 +38,6 @@ serde_json.workspace = true
 ctrlc = { version = "3.5", features = ["termination"] }
 
 # wingfold kit dev on Linux: the app server stops when Wingfold is gone (even after SIGKILL).
-[target.'cfg(target_os = "linux")'.dependencies]
+# wingfold kit run: a signal goes on to the command.
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"

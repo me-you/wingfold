@@ -857,6 +857,7 @@ await app.form("/account?/login", { name: "ada", password: "pw" });  // an actio
 const page = await app.page("/");                  // { status, html (without hydration markers), title }
 const mod = await app.module("app/routes/+page.ts");   // the built module: load, actions, GET, …
 await mod.load(app.ctx({ path: "/users/1", params: { id: "1" }, cookies: { name: "a" } }));
+await app.run("cleanup", { days: 1 });            // a command of app/commands: the arguments are checked as on the command line
 const c = await app.render("app/lib/Counter.wf", { start: 1 });  // rendered inside jsdom
 await c.click("button");                           // type, fire, find, findAll, text, html, tick, destroy
 ```
@@ -865,6 +866,61 @@ await c.click("button");                           // type, fire, find, findAll,
 - A rendered component's `fetch("/api/…")` reaches the `testApp()` that rendered it (sharing its cookies), so several apps or sessions can be used in one test. Send events with `click`, `type` and `fire`: a `fetch` started by an event sent to the element directly goes to the latest `testApp()`. The `.wasm` files of WebAssembly components are read from the build. The DOM is jsdom unless the test set one up (happy-dom and the like)
 - `testApp({ env })` puts environment variables into `process.env` before loading the app. `build: false` uses an existing build. `app`, `out` and `cwd` can be given too
 - It is plain JS (`packages/kit/test/index.js`, with types in `index.d.ts`), because Node does not strip types from `.ts` inside `node_modules`
+
+### Commands and schedules (`app/commands`)
+
+Work that runs without the server: cleaning up a database, importing data, a nightly report. The same file can run by hand and on a schedule.
+
+```ts
+// app/commands/cleanup.ts
+import { command, v } from "@wingfold/kit";
+import { deleteOldSessions } from "../lib/sessions.server.ts";
+
+export const description = "Delete old sessions";
+export const schedule = "0 3 * * *";   // only for commands that run by themselves
+
+export const run = command(
+  { days: v.int({ min: 1 }).default(30), dryRun: v.boolean() },
+  async ({ args, signal }) => {
+    const n = await deleteOldSessions(args.days, { dryRun: args.dryRun, signal });
+    console.log(`${n} sessions`);
+  },
+);
+```
+
+```sh
+wingfold kit run app                              # the list
+wingfold kit run app cleanup --days 7 --dry-run   # from the source, with app/.env
+node dist/server/run.js cleanup --days 7          # from a build (also bun, or deno run -A)
+```
+
+- The name is the path: `app/commands/db/seed.ts` is `db:seed`. Files and folders use lowercase letters, digits and `-`; those that start with `_` are not commands (shared code)
+- `run` gets `args`, `signal` (aborted on Ctrl+C and SIGTERM; the process ends 10 seconds later at the latest) and `scheduledAt` (the time it was due, or `undefined` when started by hand). There is no request, so no `ctx`, `hooks.ts` or `+middleware.ts`
+- Without arguments, a plain `export async function run() { … }` does
+- Arguments are written `--days 7` or `--days=7`, `dryRun` as `--dry-run`, arrays by repeating the argument. They are checked by the schema (`v`, or any Standard Schema of an object), and `cleanup --help` shows them
+- Exit codes: 0 done, 1 failed (an exception), 2 wrong arguments or no such command, 130 and 143 stopped by Ctrl+C and SIGTERM. The process ends when `run` does, even with a database pool still open
+- `app/commands` is server-only: nothing of it reaches the browser, and browser code that imports it stops the build. The web server does not load it either
+
+**Schedules.** `schedule` is a cron expression, written as a plain string. It has five fields (minute, hour, day of the month, month, day of the week from 0 = Sunday) of numbers, `*`, `,`, `-` and `/`. Names (`MON`), `@daily`, and a day of the month together with a day of the week are refused, because schedulers read them differently.
+
+Times are in UTC, or in the timezone of `app/wf.json`:
+
+```json
+{ "timezone": "Asia/Tokyo" }
+```
+
+| Where | How the scheduled commands run |
+|---|---|
+| Your own server | Start `node dist/server/cron.js` (or with `bun`, `deno run -A`) next to the web server, **only one of them**. It runs each command in a process of its own, skips a run while the one before is not finished, and does not make up for the time it was not running. Or call `run.js` from the system's cron |
+| Cloudflare Workers | `workers.js` has a `scheduled` handler. Put the cron triggers that the build shows into the Wrangler configuration (it warns when they are missing). They are in UTC, with the days of the week by name. To remove the last one, write `crons = []`: without the key the old triggers stay |
+| Vercel | The build writes [Vercel Schedules](https://vercel.com/docs/schedules) (in beta) and a function that has no URL. They run on production deployments only, and may start some minutes late. On the Hobby plan, at most every 15 minutes |
+| Netlify | The build writes a scheduled function for each command. It has 30 seconds, and runs on published deploys only |
+
+- Cloudflare and Netlify know only UTC. The build turns the schedule into UTC; with daylight saving time it names both hours, and the server runs the command at the right one
+- When the clocks go back, a command at a set hour runs once. A time that is skipped when they go forward does not run that day
+- No scheduler promises exactly one run. Write commands so that a second run does no harm, or record `scheduledAt` under a unique key first
+- **Workers limitation**: there is no command line, so commands without a `schedule` do not run there. In production, run one by hand through an API route of your own
+- **Bindings (KV, D1, R2, …) with `wingfold kit run`**: a command that imports `cloudflare:workers` gets them from the project's own Wrangler (`npm install -D wrangler`, and a Wrangler configuration next to `app`), with the local data that `wrangler dev` uses. A binding marked `"remote": true` there reaches the real one, as with `wrangler dev`. Wrangler adds a second or two, and only to such commands; Wingfold does not depend on it. `$env.server.ts` still reads `app/.env`
 
 ### Errors and redirects
 
@@ -1157,6 +1213,7 @@ While `load` runs, the browser is told to start downloading the JS and `.wasm` t
 | Cloudflare Workers, Deno Deploy | `dist/server/workers.js`, `dist/server/deno.js` | see the table above |
 
 - `--adapter` is `vercel` or `netlify`. Without it, the build's environment variables (`VERCEL=1`, `NETLIFY=true`) decide
+- Commands with a `schedule` are set up too (see "Commands and schedules")
 - The Node.js version on Vercel can be changed with `WF_VERCEL_RUNTIME` (e.g. `nodejs24.x`)
 
 ### Layouts
@@ -1887,10 +1944,34 @@ The features of Kit's TypeScript server are now all available with Rust too. The
 - **File uploads**: received with `ctx.multipart().await?` (`m.file("file")` and `m.field("note")`). A file has `file_name`, `content_type` and `data`
   - `Form<T>` accepts multipart submissions too
   - Submissions from other sites are refused with 403, like other forms
+- **Commands and schedules**: `app/commands/cleanup.rs` with `pub async fn run(cmd: Command, args: Args) -> Result<()>` (both arguments optional), `pub const DESCRIPTION` and `pub const SCHEDULE`
+  ```rust
+  use wingfold_server::prelude::*;
+
+  pub const DESCRIPTION: &str = "Delete old sessions";
+  pub const SCHEDULE: &str = "0 3 * * *";
+
+  #[derive(Deserialize)]
+  pub struct Args {
+      /// Older than this many days
+      #[serde(default = "month")]
+      days: u32,
+      dry_run: bool, // --dry-run; false when left out
+  }
+  fn month() -> u32 { 30 }
+
+  pub async fn run(cmd: Command, args: Args) -> Result<()> { … }
+  ```
+  - They are in the app's binary: `my-app run` (the list), `my-app run cleanup --days 7`, `my-app cron` (runs the scheduled ones; start only one). `cargo run -- run cleanup` or `wingfold kit run app cleanup` while developing
+  - Names, arguments, exit codes, schedules and `"timezone"` are the same as with TypeScript. `Option<T>` and `Vec<T>` may be left out, and `///` comments show in `--help`. For checks of your own, use `Issues`
+  - `cmd.stopped().await` and `cmd.is_stopped()` tell of Ctrl+C and SIGTERM; `cmd.scheduled_at` is the time it was due
+  - `wingfold_server::serve(app())` handles these arguments. If your `main` serves the router itself, call `wingfold_server::command(&app).await` before it
+  - A timezone other than UTC needs the system's timezone database (the `tzdata` package in small container images)
 - **Testing helpers**: `wingfold_server::test::TestApp::new(app())` runs real routes without starting a server
   - `get` and `data` (data requests)
   - `post_json` and `post_form`
   - `delete` and `request`
+  - `run` (a command: `t.run("cleanup", json!({ "days": 1 })).await`)
   - Cookies are kept and sent with the next requests
   - Replies are inspected with `.status`, `.text()`, `.json()`, `.header()` and `.props()` (the props passed to the page)
   - The template has `src/tests.rs`, so `cargo test` works right away

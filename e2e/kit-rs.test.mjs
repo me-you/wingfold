@@ -491,7 +491,7 @@ test("OpenAPI from +server.rs (types and /// comments), Swagger UI; uploads (mul
 test("the app's own Rust tests (wingfold_server::test, no server)", () => {
   const r = spawnSync("cargo", ["test", "-q", "-p", "kit-app-rs"], { cwd: root, encoding: "utf8", timeout: 900000 });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /3 passed/);
+  assert.match(r.stdout, /4 passed/);
 });
 
 test("the server's timeline: only under wingfold kit dev (a Server-Timing header, /__wf_dev/timeline); none in a normal build", async () => {
@@ -529,4 +529,53 @@ test("the server's timeline: only under wingfold kit dev (a Server-Timing header
   } finally {
     process.kill(-dev.pid);
   }
+});
+
+test("commands (app/commands/*.rs): the list, arguments, exit codes, signals, wingfold kit run", { timeout: 300_000 }, async () => {
+  const run = (...a) => spawnSync(join(root, "target/debug/kit-app-rs"), ["run", ...a], { encoding: "utf8", timeout: 20_000 });
+  const list = run();
+  assert.equal(list.status, 0, list.stderr);
+  assert.match(list.stdout, /^Commands:\n  fail\n  users:count  Counts the users  \(0 3 \* \* 1-5 UTC\)\n  wait\n$/);
+  const ok = run("users:count", "--prefix", "A", "--dry-run", "--tag=x", "--tag", "y");
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.deepEqual(JSON.parse(ok.stdout), { prefix: "A", max: 100, dryRun: true, tag: ["x", "y"], scheduled: false });
+  for (const [a, message] of [
+    [["users:count", "--max", "many"], /--max: invalid type/],
+    [["users:count", "--max", "0"], /--max: at least 1/],
+    [["users:count", "--other"], /unknown argument: --other/],
+    [["nothing"], /there is no command nothing[\s\S]*Commands:/],
+  ]) {
+    const r = run(...a);
+    assert.equal(r.status, 2, r.stderr);
+    assert.match(r.stderr, message);
+  }
+  const help = run("users:count", "--help").stdout;
+  assert.match(help, /--prefix <text>\s+Only names that start with this/);
+  assert.match(help, /--dry-run\n/);
+  const failed = run("fail");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /it broke/);
+  for (const [signal, code] of [["SIGINT", 130], ["SIGTERM", 143]]) {
+    const child = spawn(join(root, "target/debug/kit-app-rs"), ["run", "wait"], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    let err = "";
+    child.stderr.on("data", (d) => (err += d));
+    const ended = new Promise((ok) => child.on("close", (c) => ok(c)));
+    await new Promise((ok) => child.stdout.on("data", (d) => ((out += d), out.includes("waiting") && ok())));
+    child.kill(signal);
+    assert.equal(await ended, code, signal);
+    assert.match(out, /cleaned up/);
+    assert.equal(err, "");
+  }
+  // cron: says what it runs, and stops when told.
+  const cron = spawn(join(root, "target/debug/kit-app-rs"), ["cron"], { stdio: ["ignore", "pipe", "inherit"] });
+  let out = "";
+  const ended = new Promise((ok) => cron.on("exit", (c) => ok(c)));
+  await new Promise((ok) => cron.stdout.on("data", (d) => ((out += d), out.includes("Run only one") && ok())));
+  assert.match(out, /users:count  0 3 \* \* 1-5\n1 scheduled command \(UTC\)/);
+  cron.kill("SIGTERM");
+  assert.equal(await ended, 0);
+  const kit = spawnSync(join(root, "target/debug/wingfold"), ["kit", "run", join(root, "examples/kit-app-rs/app"), "users:count", "--max", "5"], { encoding: "utf8" });
+  assert.equal(kit.status, 0, kit.stderr);
+  assert.match(kit.stdout, /"max":5/);
 });

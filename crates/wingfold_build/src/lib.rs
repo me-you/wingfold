@@ -16,7 +16,9 @@
 //! route folder's `$types.ts` from their structs, builds the client as
 //! `wingfold kit build` does, compiles the components to Rust render functions
 //! (wingfold_rs) and writes `$OUT_DIR/wf_app.rs`: the route modules, the
-//! components, the handlers and `app()`.
+//! components, the handlers, the commands (app/commands) and `app()`.
+
+mod commands;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -2178,6 +2180,8 @@ pub fn generate_with(
         files.push(f);
     }
 
+    let commands = commands::find(app)?;
+
     // Structs the components can read: pub structs (of the routes and of src/), their pub fields.
     let types = Types::new(&files, &app.parent().unwrap_or(app).join("src"));
     let mut env = Env {
@@ -2392,7 +2396,9 @@ pub fn generate_with(
             f.idx
         );
     }
-    o += "}\npub mod c {\n";
+    o += "}\n";
+    o += &commands::modules(&commands);
+    o += "pub mod c {\n";
     for (k, code) in &compiled {
         let _ = writeln!(o, "pub mod c{k} {{\nuse wingfold_server::rt::{{self, R}};\nuse std::borrow::Cow;\n{code}}}");
     }
@@ -2820,13 +2826,15 @@ pub fn generate_with(
         }
         None => "None".into(),
     };
+    o += &commands::table(&commands);
+    let timezone = rs_str(&wingfold_kit::commands::timezone(app)?);
     let not_found = match manifest["not_found"].as_u64() {
         Some(k) => format!("Some(err{k})"),
         None => "None".into(),
     };
     let _ = writeln!(
         o,
-        "/// The app: `wingfold_server::serve(app())`, or `wingfold_server::router(app())` for axum.\npub fn app() -> wingfold_server::App {{\n{env_check}wingfold_server::App {{ routes: &ROUTES, not_found: {not_found}, hooks: &HOOKS, files: &FILES, csrf: {csrf_on}, csrf_allow: &[{csrf_allow}], i18n: {i18n}, openapi: {openapi}, dev: SHELL.dev.is_some() }}\n}}\n}}\npub use __wf::app;{}",
+        "/// The app: `wingfold_server::serve(app())`, or `wingfold_server::router(app())` for axum.\npub fn app() -> wingfold_server::App {{\n{env_check}wingfold_server::App {{ routes: &ROUTES, not_found: {not_found}, hooks: &HOOKS, files: &FILES, csrf: {csrf_on}, csrf_allow: &[{csrf_allow}], i18n: {i18n}, openapi: {openapi}, dev: SHELL.dev.is_some(), commands: &COMMANDS, timezone: {timezone} }}\n}}\n}}\npub use __wf::app;{}",
         if env.is_some() { "\npub use __wf::{env, Env};" } else { "" }
     );
     let _ = &g.out;

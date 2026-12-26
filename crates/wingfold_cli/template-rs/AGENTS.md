@@ -11,4 +11,5 @@ A Wingfold Kit app with a Rust server. Browser-side components (`.wf`) are writt
 - Sessions: `static AUTH: LazyLock<wingfold_server::Sessions<User>>`. `AUTH.set(ctx, &u)?`, `AUTH.require(ctx)?`, `AUTH.destroy(ctx)`
 - Values sent later: make a field of `Data` a `Defer<T>` and use `{#await data.x}` in the component. Caching: `pub const CACHE: Cache`; prerendering: `pub const PRERENDER: bool = true`
 - i18n: `"i18n"` in `app/wf.json` and `app/i18n/*.json` (`t`, `href`, `n` in components, `ctx.t` on the server). WebSocket: `open`, `message`, `close` in `+socket.rs`. Uploads: `ctx.multipart().await?`
+- Commands and scheduled jobs: `pub async fn run(cmd: Command, args: Args) -> Result<()>` in `app/commands/<name>.rs`, `pub const SCHEDULE: &str = "0 3 * * *"` to run by itself. `cargo run -- run <name>`; `cargo run -- cron` runs the scheduled ones
 - To check: `cargo build` (types and the translation of components), `cargo test` (`src/tests.rs`, running routes through `wingfold_server::test::TestApp`), `cargo run` to start it

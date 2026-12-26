@@ -18,7 +18,7 @@ ryu-js = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 axum = { version = "0.8", default-features = false, features = ["http1", "http2", "tokio", "query", "json", "form", "ws"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "signal", "sync", "time"] }
 serde_urlencoded = "0.7"
 serde_path_to_error = "0.1"
 form_urlencoded = "1"
@@ -38,6 +38,10 @@ icu_locale = "2"
 # features = ["mimalloc"]: mimalloc as the program's memory allocator. no_thp: without
 # transparent huge pages on Linux, which would about double the memory for no speed.
 mimalloc = { version = "0.1", default-features = false, features = ["no_thp"], optional = true }
+
+# `my-app cron`: a signal goes on to the commands that run.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [features]
 mimalloc = ["dep:mimalloc"]

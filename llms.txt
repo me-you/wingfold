@@ -6,7 +6,7 @@ For AI assistants: before writing a Wingfold app, read "0. Rules first" and "3. 
 
 ## Writing apps (for AI)
 
-- [llms-full.txt](llms-full.txt): components, runes, templates, differences from Svelte, Kit (pages, data, actions, APIs, validation, the typed client, middleware, sessions, environment variables, WebSocket, OpenAPI, i18n), common mistakes, error codes, the Rust server. The examples are built by the tests
+- [llms-full.txt](llms-full.txt): components, runes, templates, differences from Svelte, Kit (pages, data, actions, APIs, validation, the typed client, middleware, sessions, environment variables, WebSocket, OpenAPI, i18n, commands and schedules), common mistakes, error codes, the Rust server. The examples are built by the tests
 - [docs/ai/skills/wingfold-kit/SKILL.md](docs/ai/skills/wingfold-kit/SKILL.md): an agent skill (the steps and rules for writing Wingfold apps, with llms-full.txt as its reference)
 
 ## Examples

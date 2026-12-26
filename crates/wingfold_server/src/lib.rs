@@ -15,9 +15,11 @@
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 pub mod cache;
+pub mod command;
 pub mod env;
 pub mod i18n;
 pub use cache::{entries_of, invalidate, Cache};
+pub use command::command;
 pub mod session;
 pub mod socket;
 pub mod test;
@@ -41,6 +43,7 @@ pub use serde_json;
 
 /// What a route module usually needs: `use wingfold_server::prelude::*;`.
 pub mod prelude {
+    pub use crate::command::Command;
     pub use crate::{
         error, fail, redirect, Cache, CookieOptions, Ctx, Defer, Error, Form, Issues, Json,
         Multipart, Next, Path, Query, Reply, Result, SameSite, Upload,
@@ -1707,6 +1710,10 @@ pub struct App {
     pub openapi: Option<OpenApi>,
     /// Built by `wingfold kit dev`: requests are recorded (the timeline, trace.rs).
     pub dev: bool,
+    /// app/commands.
+    pub commands: &'static [command::Entry],
+    /// app/wf.json "timezone": what the commands' schedules are in.
+    pub timezone: &'static str,
 }
 
 /// The OpenAPI document of the endpoints (made by wingfold_build), and where it is served.
@@ -2392,11 +2399,13 @@ pub fn router(app: App) -> axum::Router {
 }
 
 /// Serves the app on `PORT` (3000 by default) until Ctrl-C.
+/// Started as `my-app run <command>` or `my-app cron`: a command, or the scheduled ones, instead (command.rs).
 /// `--prerender <dir>`: writes the prerendered pages and the client files there instead.
 /// `WF_RUNTIME=per-core`: one single-threaded runtime per core (`WF_THREADS` of them,
 /// the number of cores by default), each accepting its own connections. More requests per
 /// second, but a busy thread is not helped by the others (a longer tail latency).
 pub async fn serve(app: App) -> std::io::Result<()> {
+    command(&app).await;
     let args: Vec<String> = std::env::args().collect();
     if let Some(i) = args.iter().position(|a| a == "--prerender") {
         let dir = args.get(i + 1).map(String::as_str).unwrap_or("dist");

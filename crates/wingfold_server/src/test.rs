@@ -76,6 +76,15 @@ impl TestApp {
     pub fn cookie(&self, name: &str) -> Option<String> {
         self.jar.lock().unwrap().get(name).cloned()
     }
+
+    /// A command of app/commands, with its arguments (fields of its `Args`): `t.run("cleanup", json!({ "days": 1 }))`.
+    /// Err: what the command line would show.
+    pub async fn run(&self, name: &str, args: serde_json::Value) -> Result<(), String> {
+        crate::command::invoke(&self.state.app, name, args)
+            .await
+            .map_err(|f| crate::command::failure_text(&f))
+    }
+
     pub async fn get(&self, path: &str) -> TestResponse {
         self.request(Method::GET, path, &[], Bytes::new()).await
     }

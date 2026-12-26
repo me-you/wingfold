@@ -13,6 +13,7 @@ cargo build --release      # one binary (target/release/{{name}}), client files 
 
 - `app/routes/+page.rs`: `load` (the page's data), `title`, `meta`, and `pub mod actions { … }` (forms)
 - `app/routes/api/hello/+server.rs`: `get`, `post` and so on (arguments: `&mut Ctx`, `Query<T>`, `Json<T>`, `Form<T>`, `Path<T>`)
+- `app/commands/<name>.rs`: commands (`cargo run -- run <name>`) and scheduled jobs (`cargo run -- cron`)
 - `app/routes/**/$types.ts` and `app/$api.ts`: written by the build from the Rust types (do not edit)
 - `"env"` in `app/wf.json`: typed environment variables (`crate::env().NAME`, checked at start)
 - Also: sessions (`wingfold_server::Sessions`), streaming (`Defer<T>`), page caching (`pub const CACHE`), prerendering (`pub const PRERENDER`), i18n (`"i18n"`), WebSocket (`+socket.rs`), OpenAPI (`"openapi"`), uploads (`ctx.multipart()`). See "The Rust server" in the Wingfold guide

@@ -64,6 +64,11 @@ export interface TestApp {
   clearCookies(): void;
   /** A ctx for calling `load`, an action or an endpoint directly. */
   ctx(init?: CtxInit): Ctx;
+  /**
+   * A command of app/commands, in this process: `run("cleanup", { days: 1 })`. The arguments are checked
+   * as on the command line; gives what the command returns, and fails with what it throws.
+   */
+  run(name: string, args?: Record<string, unknown>, options?: { signal?: AbortSignal; scheduledAt?: Date }): Promise<unknown>;
   /** The built module of a source file: `module("app/routes/+page.ts")` → its `load`, `actions`, …. */
   module<M = Record<string, any>>(src: string): Promise<M>;
   /** Mount a component (`"app/lib/Counter.wf"`) in a DOM (jsdom, or the one the test set up). */

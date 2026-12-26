@@ -7,6 +7,7 @@
     "build": "wingfold kit build app --out dist",
     "start": "node dist/server/node.js",
     "check": "wingfold check app --types",
+    "cmd": "wingfold kit run app",
     "test": "node --test"
   },
   "devDependencies": {

@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Commands: `app/commands/<name>.ts` (`.rs` with a Rust server) runs without the server, with typed and
+  checked arguments. `wingfold kit run app <name>` runs it from the source, `node dist/server/run.js <name>`
+  (or `my-app run <name>`) from a build, `app.run()` in tests.
+- Scheduled commands: `export const schedule = "0 3 * * *"`, in the `"timezone"` of `app/wf.json`. They run
+  with `node dist/server/cron.js` (or `my-app cron`), Cloudflare cron triggers, Vercel Schedules and
+  Netlify Scheduled Functions.
+- `wingfold kit run` gives commands the bindings of Cloudflare Workers (KV, D1, …) with the local data of
+  `wrangler dev`, when the project has Wrangler installed.
+
+### Changed
+
+- `app/commands` is reserved for commands. An app that has other files there gets a build error: move them,
+  or start their names with `_` (they are server-only there).
+
 ## [0.1.2] - 2026-12-27
 
 ### Fixed

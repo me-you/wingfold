@@ -11,7 +11,7 @@ The full reference with examples: `references/llms-full.txt` (next to this skill
 
 ## Steps
 
-1. **Decide where it goes**: a page is `app/routes/<path>/+page.wf`, its data `+page.ts` in the same folder (`load`, `actions`), an API `+server.ts`, a WebSocket `+socket.ts`, server-only code `*.server.ts`. The shared frame is `+layout.wf`
+1. **Decide where it goes**: a page is `app/routes/<path>/+page.wf`, its data `+page.ts` in the same folder (`load`, `actions`), an API `+server.ts`, a WebSocket `+socket.ts`, a command or scheduled job `app/commands/<name>.ts`, server-only code `*.server.ts`. The shared frame is `+layout.wf`
 2. **Write it** (following the rules below)
 3. **Check it**:
    ```sh
@@ -27,7 +27,7 @@ The full reference with examples: `references/llms-full.txt` (next to this skill
 - Children are `children: Snippet` with `{@render children()}`. There is no `<slot>`
 - `<title>` and `<meta>` come from `title()` and `meta()` in `+page.ts`
 - Give `{#each list as x (x.id)}` a key
-- Code that runs in the browser (`.wf`, browser `.ts`) does not import `*.server.ts`, `hooks.ts` or `+page.ts` (`import type` is fine)
+- Code that runs in the browser (`.wf`, browser `.ts`) does not import `*.server.ts`, `hooks.ts`, `commands/` or `+page.ts` (`import type` is fine)
 - `load` does not fetch your own API. Call the function directly
 - Validate input with `endpoint({ query, body })` and `action({ form })` and a schema (`v`, or a Standard Schema library such as zod)
 - From the browser, call APIs through the typed client: `import { api } from "<relative path>/$api.ts"`

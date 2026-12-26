@@ -871,6 +871,7 @@ await app.form("/account?/login", { name: "ada", password: "pw" });  // アク�
 const page = await app.page("/");                  // { status, html（ハイドレーションの印を除く）, title }
 const mod = await app.module("app/routes/+page.ts");   // ビルドしたモジュール：load・actions・GET …
 await mod.load(app.ctx({ path: "/users/1", params: { id: "1" }, cookies: { name: "a" } }));
+await app.run("cleanup", { days: 1 });            // app/commands のコマンド：引数はコマンドラインと同じように確かめる
 const c = await app.render("app/lib/Counter.wf", { start: 1 });  // jsdom の中に描画
 await c.click("button");                           // type・fire・find・findAll・text・html・tick・destroy
 ```
@@ -879,6 +880,61 @@ await c.click("button");                           // type・fire・find・findA
 - 描画したコンポーネントの `fetch("/api/…")` は、それを描画した `testApp()` に届く（Cookie も共通）ので、1 つのテストで複数のアプリやセッションを使える。イベントは `click`・`type`・`fire` で送る（要素に直接送ったイベントから始まる `fetch` は、最後に作った `testApp()` に届く）。WebAssembly のコンポーネントの `.wasm` はビルドから読む。DOM は、テストが用意したもの（happy-dom など）がなければ jsdom を使う
 - `testApp({ env })` は環境変数を `process.env` に入れてからアプリを読み込む。`build: false` で既存のビルドを使う。`app`・`out`・`cwd` も指定できる
 - 中身はVanilla JS（`packages/kit/test/index.js`、型は `index.d.ts`）：Node は `node_modules` の中の `.ts` の型を外さないため
+
+### コマンドと定期実行（`app/commands`）
+
+サーバーを通さずに動かす処理（DB の掃除、データの取り込み、夜間の集計など）。同じファイルを、手動でも決まった時刻でも動かせる。
+
+```ts
+// app/commands/cleanup.ts
+import { command, v } from "@wingfold/kit";
+import { deleteOldSessions } from "../lib/sessions.server.ts";
+
+export const description = "Delete old sessions";
+export const schedule = "0 3 * * *";   // 自動で動かすときだけ書く
+
+export const run = command(
+  { days: v.int({ min: 1 }).default(30), dryRun: v.boolean() },
+  async ({ args, signal }) => {
+    const n = await deleteOldSessions(args.days, { dryRun: args.dryRun, signal });
+    console.log(`${n} sessions`);
+  },
+);
+```
+
+```sh
+wingfold kit run app                              # 一覧
+wingfold kit run app cleanup --days 7 --dry-run   # ソースから実行（app/.env も渡す）
+node dist/server/run.js cleanup --days 7          # ビルドしたものを実行（bun、deno run -A でも）
+```
+
+- 名前はパスで決まる：`app/commands/db/seed.ts` は `db:seed`。ファイル名とフォルダ名は英小文字・数字・`-`。`_` で始まるものはコマンドにならない（共通の処理の置き場所）
+- `run` が受け取るもの：`args`、`signal`（Ctrl+C と SIGTERM で中断になる。遅くとも 10 秒後にプロセスが終わる）、`scheduledAt`（予定の時刻。手動なら `undefined`）。リクエストではないので、`ctx`・`hooks.ts`・`+middleware.ts` はない
+- 引数がなければ、普通の `export async function run() { … }` でよい
+- 引数は `--days 7` か `--days=7`。`dryRun` は `--dry-run`、配列は同じ引数を繰り返す。スキーマ（`v` か、オブジェクトの Standard Schema）で確かめる。`cleanup --help` で一覧が出る
+- 終了コード：0 は成功、1 は失敗（例外）、2 は引数の誤りか知らないコマンド、130 と 143 は Ctrl+C と SIGTERM。DB の接続が残っていても、`run` が終わればプロセスも終わる
+- `app/commands` はサーバー専用：中身はブラウザに届かず、ブラウザのコードから import するとビルドが止まる。Web サーバーも読み込まない
+
+**時刻**：`schedule` は cron の書き方の文字列をそのまま書く。5 項目（分・時・日・月・曜日。曜日は 0 が日曜）で、使えるのは数字と `*`・`,`・`-`・`/`。`MON` のような名前、`@daily`、日と曜日の両方の指定は、配置先によって読み方が違うので使えない。
+
+時刻は UTC。`app/wf.json` でタイムゾーンを変えられる：
+
+```json
+{ "timezone": "Asia/Tokyo" }
+```
+
+| 動かす場所 | 定期実行のしくみ |
+|---|---|
+| 自分のサーバー | `node dist/server/cron.js`（`bun`、`deno run -A` でも）を Web サーバーとは別に起動する。**起動するのは 1 つだけ**。コマンドごとに別のプロセスで動かし、前の回が終わっていなければその回を飛ばす。止まっていた間の分は動かさない。OS の cron から `run.js` を呼んでもよい |
+| Cloudflare Workers | `workers.js` に `scheduled` が付く。ビルドが表示する cron トリガーを Wrangler の設定に書く（足りなければ警告が出る）。UTC で、曜日は名前になる。最後の 1 つをやめるときは `crons = []` と書く（項目ごと消すと、前のトリガーが残る） |
+| Vercel | ビルドが [Vercel Schedules](https://vercel.com/docs/schedules)（ベータ）の設定と、URL のない関数を書く。動くのは本番のデプロイだけ。開始は数分遅れることがある。Hobby プランは 15 分に 1 回まで |
+| Netlify | ビルドがコマンドごとに Scheduled Function を書く。実行は 30 秒まで。動くのは公開中のデプロイだけ |
+
+- Cloudflare と Netlify は UTC しか扱えないので、ビルドが UTC に直す。夏時間のある地域では両方の時刻を書いておき、正しいほうでだけコマンドを動かす
+- 時計が戻る日は、時刻を決めたコマンドは 1 回だけ動く。時計が進んで飛ばされた時刻のコマンドは、その日は動かない
+- どの方法も「必ず 1 回だけ」は約束できない。2 回動いても困らないように書くか、先に `scheduledAt` を一意キーで記録する
+- **Workers の制限**：コマンドラインがないので、`schedule` のないコマンドは動かせない。本番で手動で動かしたいときは、自分の API から呼ぶ
+- **`wingfold kit run` でのバインディング（KV・D1・R2 など）**：`cloudflare:workers` を import するコマンドは、プロジェクトに入っている Wrangler（`npm install -D wrangler` と、`app` の隣の Wrangler の設定）から受け取る。データは `wrangler dev` と同じ手元のもの。設定で `"remote": true` を付けたバインディングは、`wrangler dev` と同じく本物につながる。起動が 1〜2 秒延びるのは、そうしたコマンドだけ。Wingfold は Wrangler に依存しない。`$env.server.ts` は今までどおり `app/.env` を読む
 
 ### エラーとリダイレクト
 
@@ -1172,6 +1228,7 @@ Tailwind は使うクラスだけを出力するので、削減の幅は小さ�
 | Cloudflare Workers・Deno Deploy | `dist/server/workers.js`・`dist/server/deno.js` | 上の表 |
 
 - `--adapter` は `vercel` と `netlify`。指定がなければ、ビルドの環境変数（`VERCEL=1`・`NETLIFY=true`）から決める
+- `schedule` のあるコマンドの設定も書く（「コマンドと定期実行」）
 - Vercel の Node.js の版は `WF_VERCEL_RUNTIME`（例：`nodejs24.x`）で変えられる
 
 ### レイアウト
@@ -1912,10 +1969,34 @@ TypeScript 版の Kit にある機能は、これで Rust 版にもひととお�
 - **ファイルのアップロード**：`ctx.multipart().await?` で受け取る（`m.file("file")` と `m.field("note")`）。ファイルには `file_name`・`content_type`・`data` がある。
   - `Form<T>` は multipart の送信も受け付ける。
   - 別のサイトからの送信は、ほかのフォームと同じく 403 で断る。
+- **コマンドと定期実行**：`app/commands/cleanup.rs` に `pub async fn run(cmd: Command, args: Args) -> Result<()>`（引数はどちらも省ける）と、`pub const DESCRIPTION`・`pub const SCHEDULE` を書く
+  ```rust
+  use wingfold_server::prelude::*;
+
+  pub const DESCRIPTION: &str = "Delete old sessions";
+  pub const SCHEDULE: &str = "0 3 * * *";
+
+  #[derive(Deserialize)]
+  pub struct Args {
+      /// Older than this many days
+      #[serde(default = "month")]
+      days: u32,
+      dry_run: bool, // --dry-run。なければ false
+  }
+  fn month() -> u32 { 30 }
+
+  pub async fn run(cmd: Command, args: Args) -> Result<()> { … }
+  ```
+  - アプリのバイナリに入る：`my-app run`（一覧）、`my-app run cleanup --days 7`、`my-app cron`（定期実行。起動するのは 1 つだけ）。開発中は `cargo run -- run cleanup` か `wingfold kit run app cleanup`
+  - 名前・引数・終了コード・時刻の書き方・`"timezone"` は TypeScript 版と同じ。`Option<T>` と `Vec<T>` は省ける。`///` のコメントは `--help` に出る。自分の決まりは `Issues` で足す
+  - `cmd.stopped().await` と `cmd.is_stopped()` で Ctrl+C と SIGTERM が分かる。`cmd.scheduled_at` は予定の時刻
+  - `wingfold_server::serve(app())` がこれらの引数を見る。自分でルーターを配信する `main` では、その前に `wingfold_server::command(&app).await` を呼ぶ
+  - UTC 以外のタイムゾーンには、OS のタイムゾーンのデータが要る（小さいコンテナのイメージでは `tzdata` パッケージ）
 - **テストの道具**：`wingfold_server::test::TestApp::new(app())` を使うと、サーバーを起動せずに本物のルートを通せる。
   - `get` と `data`（データ要求）
   - `post_json` と `post_form`
   - `delete` と `request`
+  - `run`（コマンド。`t.run("cleanup", json!({ "days": 1 })).await`）
   - Cookie は覚えていて、次のリクエストで送る。
   - 返事は `.status`・`.text()`・`.json()`・`.header()`・`.props()`（ページに渡した props）で調べる。
   - 雛形にも `src/tests.rs` があるので、`cargo test` ですぐ試せる。

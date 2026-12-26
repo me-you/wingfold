@@ -19,6 +19,7 @@
 //!   (with `export function entries()` for routes with parameters)
 //! app/static/…                     → served at its own path (/favicon.svg)
 //! app/hooks.ts: export function handle(ctx, next) → around every request (ctx.locals)
+//! app/commands/db/seed.ts: export function run({ args }) → the command db:seed (commands.rs)
 //! ```
 //!
 //! A page is its layouts (outermost first) and the page component. The server
@@ -34,6 +35,8 @@
 //! dist/server/bun.js         `bun dist/server/bun.js`    (Bun.serve routes)
 //! dist/server/workers.js     Cloudflare Workers entry (assets: dist/client)
 //! dist/server/deno.js        `deno run --allow-net --allow-read --allow-env dist/server/deno.js`
+//! dist/server/run.js         `node dist/server/run.js <command>` (an app with app/commands)
+//! dist/server/cron.js        runs the commands with a `schedule` (when there are any)
 //! dist/server/app/…          server builds of components and modules
 //! dist/server/_wf/…          server runtime and kit
 //! dist/client/_wf/app/…      client builds (served at /_wf/app/…)
@@ -50,6 +53,8 @@
 //! `--no-compress` turn those off.
 
 mod api;
+/// app/commands: commands and schedules.
+pub mod commands;
 mod css;
 /// Vercel / Netlify output after a build.
 pub mod deploy;
@@ -110,6 +115,14 @@ const KIT_TRACE: &str = include_str!("../assets/kit/trace.ts");
 const KIT_SOCKET: &str = include_str!("../assets/kit/socket.ts");
 const KIT_OPENAPI: &str = include_str!("../assets/kit/openapi.ts");
 const KIT_MIDDLEWARE: &str = include_str!("../assets/kit/middleware.ts");
+const KIT_COMMAND: &str = include_str!("../assets/kit/command.ts");
+/// Only in the build of an app with commands.
+const KIT_COMMANDS: &str = include_str!("../assets/kit/commands.ts");
+const KIT_RUN: &str = include_str!("../assets/kit/run.ts");
+const KIT_SCHEDULE: &str = include_str!("../assets/kit/schedule.ts");
+const KIT_CRON: &str = include_str!("../assets/kit/cron.ts");
+/// Only in the build of `wingfold kit run`.
+const KIT_BINDINGS: &str = include_str!("../assets/kit/bindings.ts");
 
 pub struct KitOptions {
     pub app: PathBuf,
@@ -130,6 +143,9 @@ pub struct KitOptions {
     /// The runtimes to write an entry for (`node`, `bun`, `deno`, `workers`). None: app/wf.json's
     /// `"runtimes"`, or all four without it.
     pub runtimes: Option<Vec<String>>,
+    /// `wingfold kit run`: only a command runs from this build, so what serves pages alone is left out
+    /// (no prerendering, images as they are).
+    pub for_command: bool,
 }
 
 /// Every runtime Kit has an entry for.
@@ -185,6 +201,7 @@ impl KitOptions {
             dev_reload: None,
             rust: false,
             runtimes: None,
+            for_command: false,
         }
     }
 }
@@ -240,6 +257,9 @@ struct RouteFiles {
 }
 
 pub struct Report {
+    /// app/commands, and the timezone of their schedules.
+    pub commands: Vec<commands::Command>,
+    pub timezone: String,
     pub routes: Vec<String>,
     pub files: usize,
     /// Prerendered paths and the size of their HTML.
@@ -732,8 +752,13 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
     // Images: <img src="/x.jpg"> of app/static → widths in WebP / AVIF, srcset, width / height, lazy.
     let img_cfg =
         images::config(&opts.app).map_err(|e| vec![problem(&opts.app.join("wf.json"), e)])?;
-    let imgs = images::prepare(&opts.app, &files, &img_cfg, opts.dev_reload.is_some())
-        .map_err(|e| vec![problem(&opts.app, e)])?;
+    let imgs = images::prepare(
+        &opts.app,
+        &files,
+        &img_cfg,
+        opts.dev_reload.is_some() || opts.for_command,
+    )
+    .map_err(|e| vec![problem(&opts.app, e)])?;
     let read_wf = |rel: &Path| -> Result<String, String> {
         let src = std::fs::read_to_string(opts.app.join(rel))
             .map_err(|e| format!("{}: {e}", rel.display()))?;
@@ -750,6 +775,10 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
     let mut client_imports: BTreeMap<String, Vec<String>> = BTreeMap::new();
     // Rust server: the components wingfold_build compiles.
     let mut rust_components: Vec<serde_json::Value> = Vec::new();
+
+    let timezone =
+        commands::timezone(&opts.app).map_err(|e| vec![problem(&opts.app.join("wf.json"), e)])?;
+    let mut command_list: Vec<commands::Command> = Vec::new();
 
     let mut adapters: BTreeSet<&'static str> = BTreeSet::new();
     for rel in &files {
@@ -783,6 +812,15 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
             }
         }
         let out_rel = js_name(rel);
+        if commands::inside(rel) && name.ends_with(".ts") {
+            let module = slash(&Path::new("app").join(&out_rel));
+            match commands::read(rel, module, &source) {
+                Some(Ok(_)) if opts.rust => problems.push(problem(&src_path, format!("with a Rust server, write {} instead of {name} (one app cannot mix TypeScript and Rust servers)", name.replace(".ts", ".rs")))),
+                Some(Ok(c)) => command_list.push(c),
+                Some(Err(e)) => problems.push(problem(&src_path, e)),
+                None => {}
+            }
+        }
         rel_of.insert(slash(&Path::new("app").join(&out_rel)), rel.clone());
         let depth = rel.components().count(); // server/app/<rel> → server/_wf/server.js
         let server_runtime = format!("{}_wf/server.js", "../".repeat(depth));
@@ -857,11 +895,12 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                 Some(compile_component(&source, &stem, &client_opts)),
             )
         } else {
-            // Server only (never sent to the browser): route modules, app/hooks.ts, `*.server.ts`.
+            // Server only (never sent to the browser): route modules, app/hooks.ts, app/commands, `*.server.ts`.
             let client_side = !matches!(
                 name.as_str(),
                 "+server.ts" | "+socket.ts" | "+page.ts" | "+layout.ts" | "+middleware.ts"
             ) && rel.as_path() != Path::new("hooks.ts")
+                && !commands::inside(rel)
                 && !name.ends_with(".server.ts");
             (
                 compile_module(&source, &name, &server_opts),
@@ -870,7 +909,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         };
         // The browser's code may not pull in the server's (secrets, the database).
         if client_out.is_some() {
-            if let Some(spec) = env::server_import(&source) {
+            if let Some(spec) = env::server_import(&source, rel) {
                 problems.push(problem(
                     &src_path,
                     format!("code that runs in the browser imports the server-only {spec} (secrets and the like would reach the browser). Pass the value from server code (load in +page.ts, …), or use import type for types only"),
@@ -1536,6 +1575,14 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
             .unwrap_or_else(|| RUNTIMES.iter().map(|r| r.to_string()).collect()),
     };
     let wanted = |name: &str| runtimes.iter().any(|r| r == name);
+    let scheduled = command_list.iter().any(|c| c.schedule.is_some());
+    let workers_entry = if scheduled {
+        let crons = commands::worker_crons(&command_list, &timezone)
+            .map_err(|e| vec![problem(&opts.app.join("wf.json"), e)])?;
+        commands::workers_entry(&crons)
+    } else {
+        "import { handler } from \"./_wf/kit/workers.js\";\nimport app from \"./app.js\";\n\nexport default handler(app);\n".to_string()
+    };
     let entries = [
         (
             "node.js",
@@ -1545,7 +1592,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
             "bun.js",
             "import { serve } from \"./_wf/kit/bun.js\";\nimport app from \"./app.js\";\n\nconst server = serve(app, { port: Number(process.env.PORT ?? 3000) });\nconsole.log(`http://localhost:${server.port}`);\n",
         ),
-        ("workers.js", "import { handler } from \"./_wf/kit/workers.js\";\nimport app from \"./app.js\";\n\nexport default handler(app);\n"),
+        ("workers.js", workers_entry.as_str()),
         (
             "deno.js",
             "import { serve } from \"./_wf/kit/deno.js\";\nimport app from \"./app.js\";\n\nserve(app, { port: Number(Deno.env.get(\"PORT\") ?? 3000), onListen: ({ port }) => console.log(`http://localhost:${port}`) });\n",
@@ -1710,6 +1757,21 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                 write(&server.join(name), text)?;
             }
         }
+        // app/commands: their list, and what runs them (a Worker has no command line).
+        let command_line =
+            !command_list.is_empty() && ["node", "bun", "deno"].map(wanted).contains(&true);
+        if !command_list.is_empty() {
+            write(
+                &server.join("commands.js"),
+                &commands::table(&command_list, &timezone),
+            )?;
+        }
+        if command_line {
+            write(&server.join("run.js"), commands::RUN_ENTRY)?;
+            if scheduled {
+                write(&server.join("cron.js"), commands::CRON_ENTRY)?;
+            }
+        }
         write(
             &server.join("_wf/kit/router.js"),
             "// `@wingfold/runtime/router` in server code: moving between pages is the browser's.\nexport function navigate() {\n  throw new Error(\"navigate() is for the browser (on the server, use redirect())\");\n}\nexport const refresh = navigate;\n",
@@ -1729,6 +1791,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                     ("./endpoint.ts", "./endpoint.js"),
                     ("./middleware.ts", "./middleware.js"),
                     ("./socket.ts", "./socket.js"),
+                    ("./command.ts", "./command.js"),
                     ("./cache.ts", "./cache.js"),
                     ("./session.ts", "./session.js"),
                     ("./env.ts", "./env.js"),
@@ -1752,8 +1815,20 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
             (KIT_SESSION, "session"),
             (KIT_ENV, "env"),
             (KIT_TRACE, "trace"),
+            (KIT_COMMAND, "command"),
+            (KIT_COMMANDS, "commands"),
+            (KIT_RUN, "run"),
+            (KIT_SCHEDULE, "schedule"),
+            (KIT_CRON, "cron"),
         ] {
-            if RUNTIMES.contains(&name) && !wanted(name) {
+            let used = match name {
+                "commands" => !command_list.is_empty(),
+                "run" => command_line,
+                "schedule" => scheduled,
+                "cron" => command_line && scheduled,
+                _ => !RUNTIMES.contains(&name) || wanted(name),
+            };
+            if !used {
                 continue;
             }
             write(
@@ -1768,6 +1843,9 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                         ("./middleware.ts", "./middleware.js"),
                         ("./socket.ts", "./socket.js"),
                         ("./fetch.ts", "./fetch.js"),
+                        ("./command.ts", "./command.js"),
+                        ("./commands.ts", "./commands.js"),
+                        ("./schedule.ts", "./schedule.js"),
                     ],
                 )?,
             )?;
@@ -1777,6 +1855,9 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
     if let Err(e) = support {
         return Err(vec![problem(&opts.out, e)]);
     }
+    if opts.for_command {
+        local_bindings(&server, &files).map_err(|e| vec![problem(&opts.out, e)])?;
+    }
     // app/static: served at its own path.
     let static_dir = opts.app.join("static");
     if static_dir.is_dir() {
@@ -1785,7 +1866,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         }
     }
     // A Rust server renders them itself (when it starts, and `--prerender <dir>`).
-    let prerendered = if any_prerender && !opts.rust {
+    let prerendered = if any_prerender && !opts.rust && !opts.for_command {
         run_prerender(&server).map_err(|e| vec![problem(&opts.out, e)])?
     } else {
         Vec::new()
@@ -1803,6 +1884,8 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
     )
     .map_err(|e| vec![problem(&opts.out, e)])?;
     Ok(Report {
+        commands: command_list,
+        timezone,
         routes: paths,
         files: files.len(),
         prerendered,
@@ -1863,6 +1946,39 @@ fn prerender_flag(source: &str) -> Option<bool> {
                 && matches!(w[3], "true" | "false")
         })
         .map(|w| w[3] == "true")
+}
+
+/// `wingfold kit run`: `cloudflare:workers`, which only a Worker has, becomes `_wf/kit/bindings.js`.
+fn local_bindings(server: &Path, files: &[PathBuf]) -> Result<(), String> {
+    let mut used = false;
+    for rel in files {
+        let rel = Path::new("app").join(js_name(rel));
+        let path = server.join(&rel);
+        let Ok(code) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        if !deploy::imports(&code).contains(&"cloudflare:workers") {
+            continue;
+        }
+        used = true;
+        let to = format!(
+            "{}_wf/kit/bindings.js",
+            "../".repeat(rel.components().count() - 1)
+        );
+        write(
+            &path,
+            &code
+                .replace("\"cloudflare:workers\"", &format!("\"{to}\""))
+                .replace("'cloudflare:workers'", &format!("'{to}'")),
+        )?;
+    }
+    if used {
+        write(
+            &server.join("_wf/kit/bindings.js"),
+            &strip(KIT_BINDINGS, "bindings.ts", &[])?,
+        )?;
+    }
+    Ok(())
 }
 
 /// Every .js file under `dir`, minified in place.

@@ -46,6 +46,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 mod create;
+mod run;
 
 use wingfold_ir::*;
 use wingfold_js::EngineChoice;
@@ -67,6 +68,9 @@ pub(crate) fn main() -> ExitCode {
         }
         Some("kit") if args.get(1).map(String::as_str) == Some("dev") => {
             return kit_dev_cmd(&args[2..])
+        }
+        Some("kit") if args.get(1).map(String::as_str) == Some("run") => {
+            return run::kit_run_cmd(&args[2..])
         }
         _ => {}
     }
@@ -231,7 +235,7 @@ impl wingfold_rs::World for RsDir {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql [--orm drizzle|prisma]] [--rust [--shuttle] [--wingfold-path <dir> | --wingfold-git <url> | --wingfold-version <v>]]\n  wingfold --version\n  wingfold parse <file.wf>\n  wingfold ir <file.wf>\n  wingfold check <files|dirs…> [--explain] [--perf] [--json] [--types [--emit-dts] [--tsc <path>] [--root <dir>]]\n  wingfold shadow <file.wf>\n  wingfold rs <file.wf> [--props <json>]\n  wingfold fmt <files|dirs…> [--check] [--stdin] [--indent <n> | --tabs]\n  wingfold convert <files|dirs…> [--out <dir>] [--json] [--no-check]   (.vue, .jsx, .tsx → .wf)\n  wingfold kit build <app> --out <dir> [--title <text>] [--no-minify] [--no-compress] [--no-hash] [--adapter vercel|netlify] [--runtime node,bun,deno,workers]\n  wingfold kit dev <app> [--port 3000] [--runtime node|bun|deno] [--title <text>]\n  wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]\n\n`wf` is a short alias of `wingfold`."
+        "usage:\n  wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql [--orm drizzle|prisma]] [--rust [--shuttle] [--wingfold-path <dir> | --wingfold-git <url> | --wingfold-version <v>]]\n  wingfold --version\n  wingfold parse <file.wf>\n  wingfold ir <file.wf>\n  wingfold check <files|dirs…> [--explain] [--perf] [--json] [--types [--emit-dts] [--tsc <path>] [--root <dir>]]\n  wingfold shadow <file.wf>\n  wingfold rs <file.wf> [--props <json>]\n  wingfold fmt <files|dirs…> [--check] [--stdin] [--indent <n> | --tabs]\n  wingfold convert <files|dirs…> [--out <dir>] [--json] [--no-check]   (.vue, .jsx, .tsx → .wf)\n  wingfold kit build <app> --out <dir> [--title <text>] [--no-minify] [--no-compress] [--no-hash] [--adapter vercel|netlify] [--runtime node,bun,deno,workers]\n  wingfold kit dev <app> [--port 3000] [--runtime node|bun|deno] [--title <text>]\n  wingfold kit run <app> [--runtime node|bun|deno] [<command> [--<argument> <value> …]]   (app/commands)\n  wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]\n\n`wf` is a short alias of `wingfold`."
     );
     ExitCode::from(2)
 }
@@ -910,6 +914,19 @@ fn rust_dev(
     }
 }
 
+/// The problems of a Kit build.
+fn print_problems(problems: Vec<wingfold_kit::Problem>) {
+    for p in problems {
+        let file = p.file.to_string_lossy();
+        for d in &p.diagnostics {
+            print_diagnostic(&file, &p.source, d);
+        }
+        if let Some(m) = p.message {
+            eprintln!("{file}: {m}");
+        }
+    }
+}
+
 fn kit_build_cmd(args: &[String]) -> ExitCode {
     let mut app = None;
     let mut out = None;
@@ -980,7 +997,14 @@ fn kit_build_cmd(args: &[String]) -> ExitCode {
                 let root = std::env::current_dir().unwrap_or_default();
                 let out_abs = std::fs::canonicalize(&out).unwrap_or_else(|_| root.join(&out));
                 let root = std::fs::canonicalize(&root).unwrap_or(root);
-                match wingfold_kit::deploy::write(t, &out_abs, &root, &r.prerendered) {
+                match wingfold_kit::deploy::write(
+                    t,
+                    &out_abs,
+                    &root,
+                    &r.prerendered,
+                    &r.commands,
+                    &r.timezone,
+                ) {
                     Ok(lines) => {
                         for l in lines {
                             eprintln!("{l}");
@@ -1048,18 +1072,11 @@ fn kit_build_cmd(args: &[String]) -> ExitCode {
             .map(|(_, s)| s)
             .collect();
             eprintln!("  {}", starts.join("  /  "));
+            run::report(&r, &out, &built);
             ExitCode::SUCCESS
         }
         Err(problems) => {
-            for p in problems {
-                let file = p.file.to_string_lossy();
-                for d in &p.diagnostics {
-                    print_diagnostic(&file, &p.source, d);
-                }
-                if let Some(m) = p.message {
-                    eprintln!("{file}: {m}");
-                }
-            }
+            print_problems(problems);
             ExitCode::FAILURE
         }
     }

@@ -70,6 +70,7 @@ Svelte の記憶で書いたコード（`on:click`・`export let`・`$:` など�
 - ページが動き始める前のクリック・入力・送信を覚えておき、動き始めたら実行する
 - ストリーミング・事前レンダリング・ページのキャッシュ・Early Hints・ハッシュ付きのファイル名・brotli と gzip
 - セッション・CSRF 対策・WebSocket・OpenAPI の生成・型付きの環境変数・多言語対応
+- 型付きの引数を取るコマンドと、その定期実行（`schedule = "0 3 * * *"`）。自分のサーバー・Cloudflare Workers・Vercel・Netlify で動く
 - アダプター：Node.js・Bun・Deno・Cloudflare Workers。Vercel・Netlify・Leapcell 向けの出力
 - 同じコンポーネントを描く Rust（axum）のサーバー。対応している書き方では、TypeScript のサーバーと同じ HTML を出す（テストで 1 バイトずつ比べている）
 

@@ -298,6 +298,14 @@ export async function testApp(options = {}) {
       if (o.locals) Object.assign(ctx.locals, o.locals);
       return ctx;
     },
+    /** A command of app/commands, with its arguments as an object (checked as on the command line); gives what it returns. */
+    async run(name, args = {}, o = {}) {
+      const list = join(out, "server/commands.js");
+      if (!existsSync(list)) throw new Error(`there are no commands (${app}/commands/<name>.ts)`);
+      const { commands } = await import(pathToFileURL(list).href);
+      const { invoke } = await import(pathToFileURL(join(out, "server/_wf/kit/commands.js")).href);
+      return running.run(t, () => invoke(commands, name, args, o));
+    },
     /** The built server module for a source file (`load`, `actions`, `GET`, …). */
     module(src) {
       const file = serverFile(out, inApp(cwd, appDir, src));

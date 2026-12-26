@@ -27,6 +27,9 @@ oxc_parser.workspace = true
 oxc_span.workspace = true
 oxc_syntax.workspace = true
 brotli = "8"
+# Schedules in a timezone, as UTC for the platforms that know only that (with its own copy of the
+# timezone database: build machines often have none).
+jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 webp = "0.3"

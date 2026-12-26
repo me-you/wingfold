@@ -20,6 +20,8 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::commands::{self, Command};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Target {
     Vercel,
@@ -54,10 +56,13 @@ pub fn write(
     out: &Path,
     root: &Path,
     prerendered: &[(String, usize)],
+    commands: &[Command],
+    timezone: &str,
 ) -> Result<Vec<String>, String> {
+    let scheduled: Vec<&Command> = commands.iter().filter(|c| c.schedule.is_some()).collect();
     match target {
-        Target::Vercel => vercel(out, root, prerendered),
-        Target::Netlify => netlify(out, root),
+        Target::Vercel => vercel(out, root, prerendered, &scheduled, timezone),
+        Target::Netlify => netlify(out, root, &scheduled, timezone),
     }
 }
 
@@ -169,8 +174,9 @@ const BUILTINS: &[&str] = &[
     "zlib",
 ];
 
-/// The npm packages a JS file imports (`from "x"`, `import("x")`, `import "x"`): package names only.
-fn bare_imports(code: &str, into: &mut BTreeSet<String>) {
+/// What a JS file imports (`from "x"`, `import("x")`, `import "x"`), as it is written.
+pub(crate) fn imports(code: &str) -> Vec<&str> {
+    let mut out = Vec::new();
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '$' || c == '.';
     for (i, word) in code
         .match_indices("from")
@@ -193,7 +199,14 @@ fn bare_imports(code: &str, into: &mut BTreeSet<String>) {
         let Some(end) = rest[1..].find(q) else {
             continue;
         };
-        let spec = &rest[1..1 + end];
+        out.push(&rest[1..1 + end]);
+    }
+    out
+}
+
+/// The npm packages a JS file imports: package names only.
+fn bare_imports(code: &str, into: &mut BTreeSet<String>) {
+    for spec in imports(code) {
         if spec.is_empty()
             || spec.starts_with('.')
             || spec.starts_with('/')
@@ -230,6 +243,28 @@ fn find_package(name: &str, from: &Path) -> Option<PathBuf> {
         dir = d.parent();
     }
     None
+}
+
+/// The files that `entries` load, through their relative imports (themselves included).
+fn reachable(entries: Vec<PathBuf>) -> BTreeSet<PathBuf> {
+    let mut seen = BTreeSet::new();
+    let mut todo = entries;
+    while let Some(f) = todo.pop() {
+        let Ok(f) = std::fs::canonicalize(f) else {
+            continue;
+        };
+        if let (Some(dir), Ok(code)) = (f.parent(), std::fs::read_to_string(&f)) {
+            if seen.insert(f.clone()) {
+                todo.extend(
+                    imports(&code)
+                        .into_iter()
+                        .filter(|s| s.starts_with('.'))
+                        .map(|s| dir.join(s)),
+                );
+            }
+        }
+    }
+    seen
 }
 
 /// Copies the packages the server imports, and theirs, into `<func>/node_modules`.
@@ -291,7 +326,16 @@ fn copy_packages(server: &Path, root: &Path, func: &Path) -> Result<Vec<String>,
     Ok(done.into_iter().collect())
 }
 
-fn vercel(out: &Path, root: &Path, prerendered: &[(String, usize)]) -> Result<Vec<String>, String> {
+/// The function that Vercel Schedules calls (it has no URL). One for every command: which one is in the request.
+const VERCEL_SCHEDULE: &str = "_wf/schedule";
+
+fn vercel(
+    out: &Path,
+    root: &Path,
+    prerendered: &[(String, usize)],
+    scheduled: &[&Command],
+    timezone: &str,
+) -> Result<Vec<String>, String> {
     let base = root.join(".vercel/output");
     if base.exists() {
         std::fs::remove_dir_all(&base).map_err(|e| format!("{}: {e}", base.display()))?;
@@ -304,7 +348,26 @@ fn vercel(out: &Path, root: &Path, prerendered: &[(String, usize)]) -> Result<Ve
             || (n == "_headers" && p.parent() == Some(client.as_path())))
     })?;
     let func = base.join("functions/index.func");
-    copy_filtered(&out.join("server"), &func.join("server"), &|_| true)?;
+    // What only the commands load (app/commands, their part of lib/) stays out of the pages' function,
+    // and what only the pages load out of the schedules'. A file that neither is seen to load (its path
+    // is made at run time) is in both.
+    let server = out.join("server");
+    let of_pages = reachable(vec![server.join("app.js"), server.join("_wf/kit/node.js")]);
+    let of_commands = reachable(vec![
+        server.join("commands.js"),
+        server.join("run.js"),
+        server.join("cron.js"),
+        server.join("_wf/kit/schedule.js"),
+    ]);
+    let without = |other: &BTreeSet<PathBuf>, own: &BTreeSet<PathBuf>| -> BTreeSet<PathBuf> {
+        other.difference(own).cloned().collect()
+    };
+    let copy_server = |func: &Path, skip: &BTreeSet<PathBuf>| {
+        copy_filtered(&server, &func.join("server"), &|p| {
+            !std::fs::canonicalize(p).is_ok_and(|p| skip.contains(&p))
+        })
+    };
+    copy_server(&func, &without(&of_commands, &of_pages))?;
     std::fs::write(
         func.join("index.mjs"),
         "// Vercel's Node.js launcher calls the default export with node:http's (req, res).\nimport { handler } from \"./server/_wf/kit/node.js\";\nimport app from \"./server/app.js\";\n\nexport default handler(app);\n",
@@ -346,10 +409,36 @@ fn vercel(out: &Path, root: &Path, prerendered: &[(String, usize)]) -> Result<Ve
     }
     routes.push(serde_json::json!({ "handle": "filesystem" }));
     routes.push(serde_json::json!({ "src": "^/.*$", "dest": "/index" }));
-    json(
-        &base.join("config.json"),
-        &serde_json::json!({ "version": 3, "routes": routes }),
-    )?;
+    let mut config = serde_json::json!({ "version": 3, "routes": routes });
+    let mut schedule_packages = Vec::new();
+    if !scheduled.is_empty() {
+        let func = base.join(format!("functions/{VERCEL_SCHEDULE}.func"));
+        copy_server(&func, &without(&of_pages, &of_commands))?;
+        json(
+            &func.join("package.json"),
+            &serde_json::json!({ "type": "module" }),
+        )?;
+        schedule_packages = copy_packages(&func.join("server"), root, &func)?;
+        let names: serde_json::Map<String, serde_json::Value> = scheduled
+            .iter()
+            .map(|c| (c.id(), c.name.clone().into()))
+            .collect();
+        std::fs::write(
+            func.join("index.mjs"),
+            format!("// Vercel Schedules (.vercel/output/config.json \"schedules\") calls this for each command with a schedule.\nimport {{ vercelScheduled }} from \"./server/_wf/kit/schedule.js\";\nimport {{ commands }} from \"./server/commands.js\";\n\nexport default vercelScheduled(commands, {});\n", serde_json::Value::Object(names)),
+        )
+        .map_err(|e| e.to_string())?;
+        json(
+            &func.join(".vc-config.json"),
+            &serde_json::json!({ "runtime": runtime, "handler": "index.mjs", "launcherType": "Nodejs", "experimentalTriggers": [{ "type": "schedule/v1beta" }] }),
+        )?;
+        let schedules: serde_json::Map<String, serde_json::Value> = scheduled
+            .iter()
+            .map(|c| (c.id(), serde_json::json!({ "schedule": c.schedule, "timezone": timezone, "function": VERCEL_SCHEDULE })))
+            .collect();
+        config["schedules"] = schedules.into();
+    }
+    json(&base.join("config.json"), &config)?;
 
     let mut lines = vec![format!(
         "Vercel: {} ({statics} static files, function index.func {runtime})",
@@ -361,10 +450,45 @@ fn vercel(out: &Path, root: &Path, prerendered: &[(String, usize)]) -> Result<Ve
             packages.join(", ")
         ));
     }
+    if !scheduled.is_empty() {
+        lines.push(format!(
+            "  schedules: {} (they run on production deployments only)",
+            describe(scheduled, timezone)
+        ));
+        if !schedule_packages.is_empty() {
+            lines.push(format!(
+                "  npm packages put in their function: {}",
+                schedule_packages.join(", ")
+            ));
+        }
+    }
     Ok(lines)
 }
 
-fn netlify(out: &Path, root: &Path) -> Result<Vec<String>, String> {
+/// `cleanup (0 3 * * * UTC), db:seed (…)`
+fn describe(scheduled: &[&Command], timezone: &str) -> String {
+    scheduled
+        .iter()
+        .map(|c| {
+            format!(
+                "{} ({} {timezone})",
+                c.name,
+                c.schedule.as_deref().unwrap_or("")
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Netlify's function files of the scheduled commands: `wf-cron-db_seed.mjs`.
+const NETLIFY_CRON: &str = "wf-cron-";
+
+fn netlify(
+    out: &Path,
+    root: &Path,
+    scheduled: &[&Command],
+    timezone: &str,
+) -> Result<Vec<String>, String> {
     let out_rel = out.strip_prefix(root).map_err(|_| {
         format!(
             "Netlify: the build output {} is outside the project folder",
@@ -383,6 +507,36 @@ fn netlify(out: &Path, root: &Path) -> Result<Vec<String>, String> {
     let mut lines = vec![format!(
         "Netlify: .netlify/v1/functions/wf-server.mjs (the published folder is {rel}/client)"
     )];
+    // The scheduled commands of earlier builds: one that is gone would keep running.
+    for e in std::fs::read_dir(&dir)
+        .map_err(|e| e.to_string())?
+        .flatten()
+    {
+        if e.file_name().to_string_lossy().starts_with(NETLIFY_CRON) {
+            std::fs::remove_file(e.path()).map_err(|x| format!("{}: {x}", e.path().display()))?;
+        }
+    }
+    let js = |s: &str| serde_json::to_string(s).unwrap();
+    for c in scheduled {
+        let cron = commands::to_utc(c.schedule.as_deref().unwrap_or(""), timezone)?;
+        let code = format!(
+            "// Netlify Scheduled Functions: the command {name} ({schedule} {timezone}), in UTC.\nimport {{ netlifyScheduled }} from \"../../../{rel}/server/_wf/kit/schedule.js\";\nimport {{ commands, timezone }} from \"../../../{rel}/server/commands.js\";\n\nexport default netlifyScheduled(commands, {name_js}, {cron}, timezone);\n\nexport const config = {{\n  schedule: {cron},\n  name: {title},\n  generator: \"wf@{version}\",\n  includedFiles: [\"{rel}/server/**\"],\n}};\n",
+            name = c.name,
+            schedule = c.schedule.as_deref().unwrap_or(""),
+            name_js = js(&c.name),
+            cron = js(&cron),
+            title = js(&format!("Wingfold command {}", c.name)),
+            version = env!("CARGO_PKG_VERSION"),
+        );
+        std::fs::write(dir.join(format!("{NETLIFY_CRON}{}.mjs", c.id())), code)
+            .map_err(|e| e.to_string())?;
+    }
+    if !scheduled.is_empty() {
+        lines.push(format!(
+            "  scheduled functions: {}",
+            describe(scheduled, timezone)
+        ));
+    }
     let toml = root.join("netlify.toml");
     if !toml.exists() {
         std::fs::write(

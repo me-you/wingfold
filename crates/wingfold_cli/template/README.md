@@ -14,5 +14,6 @@ npm start        # runs it on Node (or bun dist/server/bun.js, deno run --allow-
 ```
 
 - Pages: `app/routes/**/+page.wf`; their data: `+page.ts`; APIs: `+server.ts`
+- Commands and scheduled jobs: `app/commands/<name>.ts`, run with `npm run cmd -- <name>`
 - Settings: `app/wf.json` (environment variables, OpenAPI, i18n, …)
 - Rules for developing with an AI assistant: `AGENTS.md`

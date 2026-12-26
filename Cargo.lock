@@ -1301,6 +1301,7 @@ checksum = "175dc66334db3b9ab9985bf8b61cfed50dc16d20964bb47f9e479adcae984a7f"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb",
  "jiff-tzdb-platform",
  "log",
  "portable-atomic",
@@ -3409,6 +3410,7 @@ dependencies = [
  "brotli",
  "flate2",
  "image",
+ "jiff",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -3454,6 +3456,7 @@ dependencies = [
  "icu_collator",
  "icu_locale",
  "jiff",
+ "libc",
  "mimalloc",
  "multer",
  "pbkdf2",

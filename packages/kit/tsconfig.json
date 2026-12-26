@@ -12,5 +12,5 @@
     "types": [],
     "paths": { "@wingfold/runtime/server": ["../runtime/src/server.ts"] }
   },
-  "files": ["src/core.ts", "src/validate.ts", "src/endpoint.ts", "src/middleware.ts"]
+  "files": ["src/core.ts", "src/validate.ts", "src/endpoint.ts", "src/middleware.ts", "src/command.ts", "src/commands.ts", "src/schedule.ts"]
 }

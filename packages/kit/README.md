@@ -31,7 +31,7 @@ export async function load({ params }: Ctx) {
 
 | Import | Contents |
 |---|---|
-| `@wingfold/kit` | What app code uses: `error`, `redirect`, `fail`, `v` (validation), `endpoint`, `session`, `socket` and their types |
+| `@wingfold/kit` | What app code uses: `error`, `redirect`, `fail`, `v` (validation), `endpoint`, `session`, `socket`, `command` and their types |
 | `@wingfold/kit/test` | Testing helpers: `testApp` |
 | `@wingfold/kit/node`, `/bun`, `/deno`, `/workers` | The adapters (the entry files `wingfold kit build` writes import them) |
 

@@ -70,6 +70,7 @@ Components are `.wf` files. The syntax is close to Svelte 5.
 - Clicks, typing and submits made before the page has started are kept and handled once it has
 - Streaming, prerendering, page caching, Early Hints, hashed file names, brotli and gzip
 - Sessions, CSRF protection, WebSocket, OpenAPI generation, typed environment variables, i18n
+- Commands with typed arguments, and scheduled jobs (`schedule = "0 3 * * *"`) on your own server, Cloudflare Workers, Vercel and Netlify
 - Adapters: Node.js, Bun, Deno, Cloudflare Workers; output for Vercel, Netlify and Leapcell
 - A Rust server (axum) that renders the same components, giving the same HTML as the TypeScript server for the syntax it supports (tests compare it byte by byte)
 

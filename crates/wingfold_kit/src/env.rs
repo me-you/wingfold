@@ -343,13 +343,34 @@ pub fn for_rust(app: &Path) -> Result<Option<EnvMaps>, String> {
     Ok(Some((specs, publics)))
 }
 
+/// Whether `spec`, imported by the app's file `from`, is under app/commands.
+fn in_commands(from: &Path, spec: &str) -> bool {
+    let mut path: Vec<&str> = from
+        .parent()
+        .into_iter()
+        .flat_map(|d| d.iter().filter_map(|c| c.to_str()))
+        .collect();
+    for part in spec.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                path.pop();
+            }
+            p => path.push(p),
+        }
+    }
+    spec.starts_with('.') && path.len() > 1 && path[0] == "commands"
+}
+
 /// A module the browser runs importing a server-only one: its specifier.
 /// (`import type …` and imports of types only are fine: they are erased.)
-pub fn server_import(src: &str) -> Option<String> {
+/// `from`: the module's path in the app (app/commands is server-only as a folder).
+pub fn server_import(src: &str, from: &Path) -> Option<String> {
     let server_only = |spec: &str| {
         let file = spec.rsplit('/').next().unwrap_or(spec);
         (spec.starts_with('.') || spec.starts_with('/'))
-            && (file.ends_with(".server.ts")
+            && (in_commands(from, spec)
+                || file.ends_with(".server.ts")
                 || file.ends_with(".server.js")
                 || file.ends_with(".server")
                 || matches!(
@@ -439,8 +460,22 @@ mod tests {
             assert_eq!(parse("X", raw, &spec).is_ok(), ok, "{raw:?}");
         }
     }
-    use super::{parse, server_import};
+    use super::parse;
     use serde_json::{Map, Value};
+    use std::path::Path;
+
+    fn server_import(src: &str) -> Option<String> {
+        super::server_import(src, Path::new("lib/a.ts"))
+    }
+
+    #[test]
+    fn commands_are_server_only() {
+        assert_eq!(
+            server_import("import { run } from \"../commands/cleanup.ts\""),
+            Some("../commands/cleanup.ts".into())
+        );
+        assert_eq!(server_import("import x from \"./commands/x.ts\""), None);
+    }
 
     #[test]
     fn finds_server_imports_but_not_types() {

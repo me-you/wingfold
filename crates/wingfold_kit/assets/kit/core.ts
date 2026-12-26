@@ -25,6 +25,7 @@ export * from "./validate.ts";
 export * from "./endpoint.ts";
 export * from "./middleware.ts";
 export * from "./socket.ts";
+export { command, type ArgsOf, type Command, type RunInfo } from "./command.ts";
 export { invalidate, type CacheOptions, type PageCache } from "./cache.ts";
 export * from "./session.ts";
 export { readEnv, type EnvVar } from "./env.ts";

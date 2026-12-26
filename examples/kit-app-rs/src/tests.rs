@@ -50,3 +50,22 @@ async fn actions_and_locales() {
     assert!(en.text().contains("<html lang=\"en\">"));
     assert!(en.text().contains("2 people"));
 }
+
+#[tokio::test]
+async fn commands() {
+    let t = app();
+    let count = "users:count";
+    assert_eq!(
+        t.run(count, json!({ "max": 3, "tag": ["a"] })).await,
+        Ok(())
+    );
+    assert_eq!(
+        t.run(count, json!({ "max": 0 })).await,
+        Err("--max: at least 1".into())
+    );
+    assert_eq!(
+        t.run(count, json!({ "other": 1 })).await,
+        Err("unknown argument: --other".into())
+    );
+    assert_eq!(t.run("fail", json!({})).await, Err("it broke".into()));
+}
