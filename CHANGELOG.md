@@ -20,6 +20,8 @@ project follows [Semantic Versioning](https://semver.org/).
 
 - The debug panel and the DevTools extension show the engine each component runs on (`JS`,
   `static JS`, `Wasm`) and why.
+- With the debug panel, the console and the panel say when Wasm was picked for a component whose
+  arrays are too small to benefit.
 
 ## [0.1.1] - 2026-12-24
 

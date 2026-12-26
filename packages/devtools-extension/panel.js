@@ -138,6 +138,7 @@
       const r = el("div", { class: "row", "aria-current": String(i.id === selected), style: `padding-left:${4 + depth * 14}px`, "data-id": String(i.id) }, el("span", { class: "name" }, `<${i.name}>`), " ", el("span", { class: "dim" }, i.file));
       // Pages built with an older Wingfold do not say.
       if (i.engine) r.append(" ", el("span", { class: "tag", title: i.engineWhy }, i.engine));
+      if (i.engineNote) r.append(" ", el("span", { class: "n", title: i.engineNote }, "few items"));
       if (i.updates) r.append(" ", el("span", { class: "n", title: "Times updated" }, `×${i.updates}`));
       r.onclick = () => {
         selected = i.id;
@@ -165,6 +166,7 @@
     acts.append(inspect);
     d.append(acts);
     if (i.engineWhy) d.append(el("h3", {}, "engine"), el("div", {}, i.engineWhy));
+    if (i.engineNote) d.append(el("div", { class: "n" }, i.engineNote));
     if (i.props.length) {
       d.append(el("h3", {}, "props"));
       const kv = el("div", { class: "kv" });

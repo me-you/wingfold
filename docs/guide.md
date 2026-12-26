@@ -1538,6 +1538,8 @@ The same computation plan can also generate a JS engine (`--static-js`; the defa
 
 Aggregates that can be kept incrementally (`length`, counts, integer sums, maxima and the like) and small updates run equally fast with static JS and WASM, so they stay in JS (no round trip to fetch a `.wasm`). `wingfold build` gives the reason per component, like "auto → WASM (sorts an array)". In the samples, 5 of 11 components (Board, Ledger, Roster, Sorter, Tasks) become WASM.
 
+**In development**, pages with the debug panel (`wingfold kit dev`, `wingfold build --dev`, `@wingfold/vite` with `devtools: true`) say so (in the console once per component, and next to the component in the panel as "few items") when WASM was picked for a sort or a pass over an array but its largest array has fewer than 100 items after a few updates. With so few items WASM saves at most about 0.02 ms per update. Set `engine="js"` to go without the `.wasm`, or `engine="wasm"` to keep it without the message.
+
 **Why** (measured; medians of 3–6 runs in jsdom and 7 in Chrome):
 
 | | static JS | WASM |

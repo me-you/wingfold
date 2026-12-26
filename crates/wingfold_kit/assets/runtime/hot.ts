@@ -20,6 +20,8 @@ export interface Runs {
   on: string;
   by: "auto" | "component" | "build";
   why: string;
+  /** Wasm was picked for work that grows with the number of items. */
+  items: boolean;
 }
 
 /** From the compiler: the names of a component's `$state`s, `$derived`s and engine slots, and its engine. */

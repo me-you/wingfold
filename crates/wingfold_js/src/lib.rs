@@ -182,8 +182,11 @@ impl JsOutput {
             EngineChoice::Component(why) => ("component", why.as_str()),
             EngineChoice::Auto(why) => ("auto", why.as_str()),
         };
+        let small = self.engine == Engine::Wasm
+            && by == "auto"
+            && self.wasm.as_ref().is_some_and(|p| p.heavy_by_items);
         format!(
-            "{{ on: {on:?}, by: {by:?}, why: {} }}",
+            "{{ on: {on:?}, by: {by:?}, why: {}, items: {small} }}",
             serde_json::json!(why)
         )
     }

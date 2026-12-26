@@ -48,7 +48,7 @@ interface Inst {
   states: { name: string; get: () => unknown; set: (v: unknown) => void }[];
   deriveds: { name: string; get: () => unknown }[];
   /** Engine slots and what the Updates tab last saw of them. */
-  engine?: { inst: WasmInstance; states: [string, number][]; last: Map<number, string>; wrote: boolean };
+  engine?: { inst: WasmInstance; states: [string, number][]; last: Map<number, string>; wrote: boolean; runs: number };
   /** The engine it runs on, and why (from the compiler). */
   runs?: Runs;
   alive: boolean;
@@ -161,7 +161,7 @@ export function created(
         st.push([name, k]);
       }
     });
-    inst.engine = { inst: engine, states: st, last: new Map(st.map(([, k]) => [k, fingerprint(read(() => engine_read(engine, k)))])), wrote: false };
+    inst.engine = { inst: engine, states: st, last: new Map(st.map(([, k]) => [k, fingerprint(read(() => engine_read(engine, k)))])), wrote: false, runs: 0 };
     byEngine.set(engine, inst);
   }
   insts.set(inst.id, inst);
@@ -224,6 +224,39 @@ hot.engineWrites = (e, c) => {
   }
 };
 
+/** Below this many items, WebAssembly saves at most about 0.02 ms per update (sorting; less for a pass over the array). */
+const FEW_ITEMS = 100;
+/** Updates to see before saying so: the data may still be loading. */
+const ENOUGH_RUNS = 5;
+/** Files whose components have had enough items. */
+const enough = new Set<string>();
+/** Files told about, and what the panel says next to their components. */
+const small = new Map<string, string>();
+
+/** Says so (once in the console, and in the panel) when WebAssembly was picked for work on an array that turns out to be small. */
+function judgeSize(i: Inst, e: WasmInstance): void {
+  if (!i.runs?.items || enough.has(i.file)) return;
+  let most = 0;
+  e.m.types.forEach((t, k) => {
+    if (t === 4) most = Math.max(most, e.m.x.l(e.m.x.g(e.p, k)));
+  });
+  if (most >= FEW_ITEMS) {
+    enough.add(i.file);
+    if (small.delete(i.file)) changed();
+    return;
+  }
+  if (small.has(i.file) || most === 0 || ++i.engine!.runs < ENOUGH_RUNS) return;
+  const text =
+    `Wasm was picked (${i.runs.why}), but its largest array has only ${most} item${most === 1 ? "" : "s"}. ` +
+    `With so few, static JS is as fast and needs no .wasm file: consider <script lang="ts" engine="js"> (engine="wasm" keeps Wasm, without this message).`;
+  small.set(i.file, text);
+  console.warn(`wingfold: ${i.name} (${i.file}): ${text}`);
+  changed();
+}
+
+/** What `judgeSize` said about this component (not after an edit that sets its engine). */
+const noteOf = (i: Inst): string | null => (i.runs?.items && small.get(i.file)) || null;
+
 // An engine ran: count it if it wrote the page, and log the `$state`s it changed (they are not signals JS writes).
 hot.engineRan = (e) => {
   const inst = byEngine.get(e);
@@ -233,6 +266,7 @@ hot.engineRan = (e) => {
     en.wrote = false;
     updated(inst);
   }
+  judgeSize(inst, e);
   let any = false;
   for (const [name, k] of en.states) {
     const v = read(() => engine_read(e, k));
@@ -321,6 +355,7 @@ function summary(i: Inst) {
     updates: i.updates,
     engine: i.runs?.on ?? null,
     engineWhy: runsText(i),
+    engineNote: noteOf(i),
   };
 }
 
@@ -351,6 +386,7 @@ function snapshot() {
       updates: i.updates,
       engine: i.runs?.on ?? null,
       engineWhy: runsText(i),
+      engineNote: noteOf(i),
       props: Object.keys(i.props).map((k) => [k, preview(read(() => i.props[k]()))]),
       state: i.states.map((x) => [x.name, editable(read(x.get))]),
       derived: i.deriveds.map((x) => [x.name, preview(read(x.get))]),
@@ -888,6 +924,8 @@ function renderTree(body: HTMLElement): void {
       el("span", { class: "dim" }, i.file),
     );
     if (i.runs) r.append(" ", el("span", { class: "tag", title: runsText(i)! }, i.runs.on));
+    const note = noteOf(i);
+    if (note) r.append(" ", el("span", { class: "n", title: note }, "few items"));
     if (i.updates) r.append(" ", el("span", { class: "n", title: "Times updated" }, `×${i.updates}`));
     const toggle = () => {
       if (folded) foldedInsts.delete(i.id);
@@ -1042,6 +1080,8 @@ function renderDetail(d: HTMLElement, i: Inst): void {
   d.append(el("div", {}, el("span", { class: "name" }, `<${i.name}>`), " ", el("span", { class: "dim" }, i.file)));
   const why = runsText(i);
   if (why) d.append(el("h3", {}, "engine"), el("div", {}, why));
+  const note = noteOf(i);
+  if (note) d.append(el("div", { class: "n" }, note));
   const pk = Object.keys(i.props);
   if (pk.length) {
     d.append(el("h3", {}, "props"));

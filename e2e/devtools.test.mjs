@@ -1,5 +1,5 @@
 // The debug panel (packages/runtime/src/devtools.ts) and the engines: how often each component
-// updated, and which engine it runs on and why.
+// updated, which engine it runs on and why, and the message about Wasm on a small array.
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -11,8 +11,10 @@ import { JSDOM } from "jsdom";
 const root = resolve(import.meta.dirname, "..");
 const wf = process.env.WINGFOLD_BIN ?? join(root, "target/debug/wingfold");
 const runtime = join(root, "packages/runtime/src/index.ts");
-const names = ["Ranked", "RankedJs", "RankedWasm", "Plain"];
+const names = ["Ranked", "RankedJs", "RankedWasm", "Filled", "Plain"];
 const out = mkdtempSync(join(tmpdir(), "wf-devtools-"));
+const warnings = [];
+const warn = console.warn;
 let $, tools;
 
 const build = (dir, ...flags) =>
@@ -27,8 +29,12 @@ before(async () => {
   build("static-js", "--static-js");
   build("wasm", "--wasm");
   $ = await import(runtime);
+  console.warn = (...a) => warnings.push(a.join(" "));
 });
-after(() => rmSync(out, { recursive: true, force: true }));
+after(() => {
+  console.warn = warn;
+  rmSync(out, { recursive: true, force: true });
+});
 
 async function shown(dir, name) {
   const { default: C } = await import(join(out, dir, name + ".js"));
@@ -109,4 +115,38 @@ test("which engine each component runs on, and why", async () => {
   assert.deepEqual(await why("auto", "Plain"), ["JS", "auto → JS (a few values and no engine array: the smallest output)"]);
   assert.deepEqual(await why("static-js", "Ranked"), ["static JS", "static JS (set for the whole build)"]);
   assert.deepEqual(await why("wasm", "Plain"), ["Wasm", "Wasm (set for the whole build)"]);
+});
+
+test("Wasm picked for a small array: said once, after a few updates", async () => {
+  // The components of the tests above, which updated too little or were told not to.
+  warnings.length = 0;
+  const c = await shown("auto", "Ranked");
+  const mine = () => warnings.filter((w) => w.includes("Wasm was picked"));
+  for (let n = 0; n < 4; n++) c.click();
+  assert.deepEqual(mine(), [], "the data may still be loading");
+  for (let n = 0; n < 10; n++) c.click();
+  assert.equal(mine().length, 1);
+  assert.ok(mine()[0].endsWith(c.info().engineNote), "the same text for the panel");
+  assert.equal(c.snap().engineNote, c.info().engineNote, "and the extension's");
+  const { row, detail } = c.select();
+  assert.match(row.textContent, /few items/);
+  assert.ok(detail.textContent.includes(c.info().engineNote));
+  assert.match(mine()[0], /^wingfold: Ranked \(.*Ranked\.wf\): Wasm was picked \(sorts an array\), but its largest array has only 2 items\. .*engine="js"/);
+  const again = await shown("auto", "Ranked");
+  for (let n = 0; n < 10; n++) again.click();
+  assert.equal(mine().length, 1, "once per file");
+
+  const filled = await shown("auto", "Filled");
+  filled.click(".fill");
+  for (let n = 0; n < 10; n++) filled.click();
+  for (const [dir, name] of [["auto", "RankedJs"], ["auto", "RankedWasm"], ["static-js", "Filled"], ["wasm", "Filled"], ["auto", "Plain"]]) {
+    const o = await shown(dir, name);
+    for (let n = 0; n < 10; n++) o.click();
+    assert.equal(o.info().engineNote, null);
+  }
+  assert.equal(filled.info().engineNote, null);
+  assert.equal(mine().length, 1, "enough items, or not picked automatically");
+  c.click(".fill");
+  assert.equal(c.info().engineNote, null, "the array grew: the panel no longer says so");
+  assert.doesNotMatch(c.select().row.textContent, /few items/);
 });

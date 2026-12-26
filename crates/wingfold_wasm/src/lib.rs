@@ -244,6 +244,9 @@ pub struct WasmPlan {
     /// Why WebAssembly pays off for this component (`Engine::Auto` picks it
     /// then): work that grows with the data on every update, or a long chain.
     pub heavy: Option<String>,
+    /// `heavy` grows with the number of items (not a chain): with few of them,
+    /// WebAssembly saves nothing (development builds say so).
+    pub heavy_by_items: bool,
 }
 
 pub(crate) enum Init {
@@ -592,13 +595,14 @@ const LONG_CHAIN: u32 = 32;
 /// deriveds that walk an array on every change (not kept by deltas), and long
 /// chains of deriveds. Small updates are as fast in both, and the JS engine
 /// needs no extra download, so everything else stays in JS.
-fn heavy(prog: &Program, slots: &[Slot]) -> Option<String> {
+/// → why, and whether the work grows with the number of items.
+fn heavy(prog: &Program, slots: &[Slot]) -> Option<(String, bool)> {
     if prog
         .loops
         .iter()
         .any(|l| matches!(l.kind, LoopKind::SortNew(_) | LoopKind::SortInPlace(_)))
     {
-        return Some("sorts an array".into());
+        return Some(("sorts an array".into(), true));
     }
     let by_delta: std::collections::HashSet<u32> = prog.incr.iter().map(|x| x.d).collect();
     if let Some((d, ..)) = prog
@@ -606,9 +610,10 @@ fn heavy(prog: &Program, slots: &[Slot]) -> Option<String> {
         .iter()
         .find(|(d, e, ..)| !by_delta.contains(d) && (*d as usize) < slots.len() && has_loop(e))
     {
-        return Some(format!(
-            "the derived value `{}` walks an array every time",
-            slots[*d as usize].name
+        let name = &slots[*d as usize].name;
+        return Some((
+            format!("the derived value `{name}` walks an array every time"),
+            true,
         ));
     }
     let mut depth: HashMap<u32, u32> = HashMap::new();
@@ -623,7 +628,7 @@ fn heavy(prog: &Program, slots: &[Slot]) -> Option<String> {
         depth.insert(*d, n);
         deepest = deepest.max(n);
     }
-    (deepest >= LONG_CHAIN).then(|| format!("a chain of {deepest} derived values"))
+    (deepest >= LONG_CHAIN).then(|| (format!("a chain of {deepest} derived values"), false))
 }
 
 fn state_array(k: u32, slots: &[Slot]) -> bool {
@@ -1421,7 +1426,10 @@ pub fn plan(ir: &ComponentIr, script: Option<&Script>, structure: bool) -> WasmP
         })
         .collect();
     prog.ranks = strings.ranks;
-    p.heavy = heavy(&prog, &p.slots);
+    if let Some((why, by_items)) = heavy(&prog, &p.slots) {
+        p.heavy = Some(why);
+        p.heavy_by_items = by_items;
+    }
     p.wat = wat::emit(&prog);
     p.bytes = wat::parse(&p.wat);
     p.js_engine = js::emit(&prog);
