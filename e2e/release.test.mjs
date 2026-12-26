@@ -56,7 +56,9 @@ test("the changelog: one line per commit with its hash", { skip: commits < 3 && 
   const subject = execFileSync("git", ["log", "-1", "--no-merges", "--format=%s"], { cwd: root, encoding: "utf8" }).trim();
   const hash = execFileSync("git", ["log", "-1", "--no-merges", "--format=%h"], { cwd: root, encoding: "utf8" }).trim();
   assert.equal(lines[2], `- ${subject} (${hash})`);
-  assert.equal(lines.length, 4, "two commits");
+  // (Two on a branch; of a merge commit, every commit it brought in.)
+  const count = Number(execFileSync("git", ["rev-list", "--count", "--no-merges", "HEAD~2..HEAD"], { cwd: root, encoding: "utf8" }));
+  assert.equal(lines.length, 2 + count);
 });
 
 test("the crates in the order of their dependencies, without the ones that are not published", () => {
