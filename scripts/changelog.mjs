@@ -1,43 +1,46 @@
-// The changes since the last version tag (git log), as a section of CHANGELOG.md:
-// the first line of each commit, newest first, with its short hash.
+// CHANGELOG.md, written by hand: each pull request adds what users notice under
+// "## [Unreleased]". This gives that section its version, and prints a version's
+// section as the notes of its GitHub release (release.yml).
 //
-//   node scripts/changelog.mjs --version 0.1.0            print the section
-//   node scripts/changelog.mjs --version 0.1.0 --write    add it to the top of CHANGELOG.md
-//   node scripts/changelog.mjs --since <ref>              from another starting point
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+//   node scripts/changelog.mjs --version 0.1.0            print the section of 0.1.0
+//   node scripts/changelog.mjs --version 0.1.0 --write    make [Unreleased] the section of 0.1.0
+//   … --file <path>                                       another file (e2e/release.test.mjs)
+import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-const root = resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8" }).trim();
+const fail = (why) => {
+  console.error(why);
+  process.exit(1);
+};
 
-const version = opt("--version") ?? "Unreleased";
-let since = opt("--since");
-if (!since) {
-  try {
-    // The latest v* tag that is not this version itself.
-    since = git("describe", "--tags", "--abbrev=0", "--match", "v*", ...(version !== "Unreleased" && git("tag", "--list", `v${version}`) ? [`v${version}^`] : []));
-  } catch {
-    since = undefined; // no tag yet: the whole history
-  }
+const version = opt("--version");
+if (!/^\d+\.\d+\.\d+(-[\w.]+)?$/.test(version ?? "")) fail("usage: node scripts/changelog.mjs --version <version> [--write]");
+const file = opt("--file") ?? join(resolve(import.meta.dirname, ".."), "CHANGELOG.md");
+const text = readFileSync(file, "utf8");
+
+/** The section `## [name]`: where it is, its heading and what is under it. */
+function section(name) {
+  const start = `\n${text}`.indexOf(`\n## [${name}]`);
+  if (start < 0) return null;
+  const next = text.indexOf("\n## [", start + 1);
+  const all = text.slice(start, next < 0 ? undefined : next + 1);
+  const [heading] = all.split("\n", 1);
+  return { start, heading, body: all.slice(heading.length).trim() };
 }
-const range = since ? [`${since}..HEAD`] : [];
-const lines = git("log", "--no-merges", "--format=%h %s", ...range).split("\n").filter(Boolean);
-const date = new Date().toISOString().slice(0, 10);
-const section = `## [${version}] - ${date}\n\n${lines.map((l) => {
-  const [hash, ...rest] = l.split(" ");
-  return `- ${rest.join(" ")} (${hash})`;
-}).join("\n") || "- No changes."}\n`;
 
+const own = section(version);
 if (args.includes("--write")) {
-  const file = join(root, "CHANGELOG.md");
-  const head =
-    "# Changelog\n\nAll notable changes to this project are documented in this file.\nThe format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this\nproject follows [Semantic Versioning](https://semver.org/).\n\n";
-  const old = existsSync(file) ? readFileSync(file, "utf8").replace(head, "") : "";
-  writeFileSync(file, head + section + (old ? "\n" + old : ""));
-  console.log(`added ${version} to CHANGELOG.md (${lines.length} entries)`);
+  if (own) fail(`CHANGELOG.md already has a section for ${version}`);
+  const un = section("Unreleased");
+  if (!un?.body) fail(`nothing under "## [Unreleased]" in CHANGELOG.md: write what changed for users first`);
+  // (Sweden writes dates as YYYY-MM-DD: today's here, not in UTC.)
+  const heading = `## [${version}] - ${new Date().toLocaleDateString("sv-SE")}`;
+  writeFileSync(file, text.slice(0, un.start) + heading + text.slice(un.start + un.heading.length));
+  console.log(`CHANGELOG.md: [Unreleased] is now ${heading.slice(3)}`);
 } else {
-  process.stdout.write(section);
+  if (!own?.body) fail(`CHANGELOG.md has no section for ${version}: node scripts/changelog.mjs --version ${version} --write`);
+  // One line per item: GitHub shows the line breaks of a release's notes.
+  console.log(`${own.heading}\n\n${own.body.replace(/(\S)\n[ \t]*(?=[^\s\-*#])/g, "$1 ")}`);
 }

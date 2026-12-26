@@ -2,8 +2,9 @@
 // one version everywhere (scripts/version.mjs), and the changelog script works.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crates, publishAll, retryAfter } from "../scripts/publish-crates.mjs";
 
@@ -38,27 +39,30 @@ test("one version in Cargo.toml, the npm packages and the DevTools manifest", ()
   assert.equal(node("scripts/version.mjs", "--check", "--tag").status, 1, "no tag");
 });
 
-// It needs two commits before HEAD (a new repository or a shallow clone has fewer).
-const commits = (() => {
+test("the changelog: [Unreleased] gets its version, and a version's section is the release's notes", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wf-changelog-"));
+  const file = join(dir, "CHANGELOG.md");
+  const run = (...args) => node("scripts/changelog.mjs", "--file", file, ...args);
+  const old = "## [0.1.0] - 2026-01-02\n\n- First.\n";
   try {
-    return Number(execFileSync("git", ["rev-list", "--count", "HEAD"], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-  } catch {
-    return 0;
+    writeFileSync(file, `# Changelog\n\nAbout.\n\n## [Unreleased]\n\n### Fixed\n\n- A long item\n  on two lines.\n- Another\n  - nested\n\n${old}`);
+    assert.equal(run("--version", "0.2.0").status, 1, "no such section yet: the release stops");
+    assert.equal(run("--version", "0.2.0", "--write").status, 0);
+    const text = readFileSync(file, "utf8");
+    assert.match(text, /^# Changelog\n\nAbout\.\n\n## \[0\.2\.0\] - \d{4}-\d{2}-\d{2}\n\n### Fixed\n/);
+    assert.ok(text.endsWith(`  - nested\n\n${old}`), "the rest stays");
+    assert.match(run("--version", "0.2.0").stdout, /^## \[0\.2\.0\] - [\d-]+\n\n### Fixed\n\n- A long item on two lines\.\n- Another\n  - nested\n$/);
+    assert.equal(run("--version", "0.1.0").stdout, old);
+    assert.match(run("--version", "0.2.0", "--write").stderr, /already has a section/);
+    assert.match(run("--version", "0.3.0", "--write").stderr, /nothing under/);
+    assert.equal(readFileSync(file, "utf8"), text);
+    assert.equal(run().status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-})();
-
-test("the changelog: one line per commit with its hash", { skip: commits < 3 && "fewer than 3 commits" }, () => {
-  const r = node("scripts/changelog.mjs", "--version", "9.9.9", "--since", "HEAD~2");
-  assert.equal(r.status, 0, r.stderr);
-  const lines = r.stdout.trim().split("\n");
-  assert.match(lines[0], /^## \[9\.9\.9\] - \d{4}-\d{2}-\d{2}$/);
-  // (CI checks a pull request out as a merge commit, which the changelog leaves out.)
-  const subject = execFileSync("git", ["log", "-1", "--no-merges", "--format=%s"], { cwd: root, encoding: "utf8" }).trim();
-  const hash = execFileSync("git", ["log", "-1", "--no-merges", "--format=%h"], { cwd: root, encoding: "utf8" }).trim();
-  assert.equal(lines[2], `- ${subject} (${hash})`);
-  // (Two on a branch; of a merge commit, every commit it brought in.)
-  const count = Number(execFileSync("git", ["rev-list", "--count", "--no-merges", "HEAD~2..HEAD"], { cwd: root, encoding: "utf8" }));
-  assert.equal(lines.length, 2 + count);
+  // The version of this repository has its section.
+  const { version } = JSON.parse(readFileSync(join(root, "packages/kit/package.json"), "utf8"));
+  assert.equal(node("scripts/changelog.mjs", "--version", version).status, 0, version);
 });
 
 test("the crates in the order of their dependencies, without the ones that are not published", () => {
