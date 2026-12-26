@@ -1,0 +1,37 @@
+<script lang="ts">
+  // Chrome sends `blur` while an update takes the focused field out of the page, or moves it.
+  let rows = $state([{ id: 1, n: 0 }, { id: 2, n: 0 }, { id: 3, n: 0 }])
+  let editing = $state(true)
+  let blurs = $state(0)
+  let focused = $state(0)
+  let runs = 0
+  let field = $state<HTMLInputElement | null>(null)
+  let { ran }: { ran: (n: number) => void } = $props()
+  function drop() {
+    rows = rows.filter((r) => r.id !== 2)
+    editing = false
+  }
+  function flip() {
+    rows = rows.slice().sort((a, b) => b.id - a.id)
+  }
+  function left() {
+    blurs += 1
+    rows.push({ id: 10 + blurs, n: blurs })
+  }
+  // Focusing from an effect calls `onfocus` inside it: what the handler reads is not the effect's.
+  $effect(() => {
+    if (field) {
+      runs += 1
+      ran(runs)
+      field.focus()
+    }
+  })
+</script>
+
+<button class="drop" onclick={() => drop()}>drop</button>
+<button class="flip" onclick={() => flip()}>flip</button>
+<button class="bump" onclick={() => (focused += 1)}>bump</button>
+<ul>{#each rows as r (r.id)}<li><input id={"r" + r.id} onblur={() => left()} />{r.n}</li>{/each}</ul>
+{#if editing}<input id="edit" onblur={() => left()} />{/if}
+<input id="auto" bind:this={field} onfocus={() => (focused += 1)} />
+<output>{rows.length}/{blurs}/{focused}</output>

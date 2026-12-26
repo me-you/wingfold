@@ -67,7 +67,13 @@ export function onDestroy(fn: () => void): void {
 export function user_effect(fn: () => void | (() => void)): void {
   const o = owner ?? newOwner(null);
   queueMicrotask(() => {
-    if (!o.destroyed) withOwner(o, () => effect(fn));
+    if (o.destroyed) return;
+    withOwner(o, () =>
+      effect(() => {
+        writing = false; // the component's code, not the runtime's writes (`runEffect` puts it back)
+        return fn();
+      }),
+    );
   });
 }
 
@@ -211,6 +217,19 @@ export const worker_settled = (): Promise<void> => settled?.() ?? Promise.resolv
 
 let current: Reaction | null = null;
 let untracking = false;
+/** The runtime is writing the page: the handlers of events that this causes wait (`event`). */
+let writing = false;
+
+/** Runs `fn`, which writes the page. */
+export function write_page(fn: () => void): void {
+  const prev = writing;
+  writing = true;
+  try {
+    fn();
+  } finally {
+    writing = prev;
+  }
+}
 
 function unlink(r: Reaction): void {
   for (const d of r.deps) d.subs!.delete(r);
@@ -480,13 +499,16 @@ function runEffect(e: Effect): void {
   unlink(e);
   const prev = current;
   const prevUntracking = untracking;
+  const prevWriting = writing;
   current = e;
   untracking = false;
+  writing = true;
   try {
     e.cleanup = withOwner(e.owner, e.fn);
   } finally {
     current = prev;
     untracking = prevUntracking;
+    writing = prevWriting;
   }
 }
 
@@ -758,10 +780,48 @@ const delegated = new WeakMap<Document, Set<string>>();
  */
 const handlers: Record<string, symbol> = {};
 
-/** Delegated event: one listener per event type on the document. */
+/** Events that bubble and are common enough to share one listener. Any other is attached to its element. */
+const DELEGATED = new Set([
+  "beforeinput", "change", "click", "contextmenu", "dblclick", "focusin", "focusout", "input",
+  "keydown", "keyup", "mousedown", "mousemove", "mouseout", "mouseover", "mouseup",
+  "pointerdown", "pointermove", "pointerout", "pointerover", "pointerup", "reset", "submit",
+]);
+
+/** Calls a handler. The listener may be the document's: while the handler runs, `currentTarget` is its element. */
+function call(el: Node, ev: Event, h: unknown): void {
+  if (typeof h !== "function") return;
+  Object.defineProperty(ev, "currentTarget", { configurable: true, value: el });
+  try {
+    h.call(el, ev);
+  } finally {
+    delete (ev as any).currentTarget;
+  }
+}
+
+/** `onclick={…}`: one listener per event type on the document, or (not in `DELEGATED`) one on the element. */
 export function event(el: Node, type: string, getHandler: () => unknown): void {
   const key = (handlers[type] ??= Symbol(type));
+  const known = key in el;
   (el as any)[key] = getHandler;
+  if (!DELEGATED.has(type)) {
+    if (known) return;
+    const run = (ev: Event) => {
+      // An `$effect` may cause the event (`input.focus()`): it does not depend on what the
+      // handler reads, and what the handler changed is shown after it.
+      untrack(() => call(el, ev, (el as any)[key]()));
+      if (!current) flush();
+    };
+    el.addEventListener(type, (ev) => {
+      if (!writing) return run(ev);
+      // Caused by the runtime's own write (a custom element's event as it is placed, Chrome's
+      // `blur` as a focused field is removed): a handler in the middle of an update could change
+      // what is being written, so it runs right after it, unless the element is gone.
+      queueMicrotask(() => {
+        if (el.isConnected) run(ev);
+      });
+    });
+    return;
+  }
   const doc = document;
   let types = delegated.get(doc);
   if (!types) delegated.set(doc, (types = new Set()));
@@ -772,8 +832,7 @@ export function event(el: Node, type: string, getHandler: () => unknown): void {
     while (n) {
       const g = (n as any)[key];
       if (g) {
-        const h = g();
-        if (typeof h === "function") h.call(n, ev);
+        call(n, ev, g());
         if (ev.cancelBubble) break;
       }
       n = n.parentNode;
@@ -877,8 +936,10 @@ function rangeNodes(b: Block): Node[] {
 
 export function unmountBlock(b: Block): void {
   if (b.owner) destroyOwner(b.owner);
-  if (b.start === b.end) return (b.start as ChildNode).remove();
-  for (const n of rangeNodes(b)) n.parentNode?.removeChild(n);
+  write_page(() => {
+    if (b.start === b.end) return (b.start as ChildNode).remove();
+    for (const n of rangeNodes(b)) n.parentNode?.removeChild(n);
+  });
 }
 
 function moveBlock(b: Block, before: Node): void {

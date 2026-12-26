@@ -1,0 +1,25 @@
+<script lang="ts">
+  // One counter for every handler that needs no event: with engine="wasm" the module runs them.
+  let count = $state(0)
+  let parent = $state(0)
+  let open = $state(true)
+  let rows = $state([{ id: 1, n: 0 }, { id: 2, n: 0 }])
+  let { see }: { see: (e: Event, who: string) => void } = $props()
+  function row(id: number) {
+    for (const r of rows) if (r.id === id) r.n += 1
+  }
+</script>
+
+<section onfocus={() => (parent += 1)} onclick={(e) => see(e, "section")}>
+  <dialog onclose={() => (count += 1)} oncancel={() => (count += 1)}></dialog>
+  <img alt="" onload={() => (count += 1)} onerror={() => (count += 1)} />
+  <input class="field" onfocus={() => (count += 1)} onblur={() => (count += 1)} />
+  <div class="box" onscroll={() => (count += 1)}></div>
+  <x-item onping={() => (count += 1)}></x-item>
+  <button class="add" onclick={() => (count += 1)}>{count}</button>
+  <button class="toggle" onclick={() => (open = !open)}>toggle</button>
+  <button class="see" onclick={(e) => see(e, "button")} onmouseenter={(e) => see(e, "button")}><b>see</b></button>
+  {#if open}<input class="inner" onfocus={() => (count += 1)} />{/if}
+  <ul>{#each rows as r (r.id)}<li onpointerenter={() => row(r.id)}>{r.n}</li>{/each}</ul>
+  <output>{count}/{parent}</output>
+</section>

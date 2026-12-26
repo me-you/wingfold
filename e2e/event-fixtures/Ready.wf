@@ -1,0 +1,27 @@
+<script lang="ts">
+  // `x-ready` (events.test.mjs) sends `ready` as it is placed, with the `name` it has by then.
+  let open = $state(false)
+  let shown = $state(0)
+  let rows = $state([{ id: 1, n: 0 }])
+  let label = $state("a")
+  function hit(id: number) {
+    for (const r of rows) if (r.id === id) r.n += 1
+  }
+  function add() {
+    rows.push({ id: rows.length + 1, n: 0 })
+  }
+  // New rows among kept and removed ones.
+  function swap() {
+    rows = rows.filter((r) => r.id !== 1)
+    rows.push({ id: 8, n: 0 })
+    rows.push({ id: 9, n: 0 })
+    rows = rows.slice().sort((a, b) => b.id - a.id)
+  }
+</script>
+
+<button class="open" onclick={() => (open = !open)}>open</button>
+<button class="add" onclick={() => add()}>add</button>
+<button class="swap" onclick={() => swap()}>swap</button>
+{#if open}<x-ready name={label} onready={() => (shown += 1)}></x-ready>{/if}
+<ul>{#each rows as r (r.id)}<li><x-ready name={label} onready={() => hit(r.id)}></x-ready>{r.n}</li>{/each}</ul>
+<output>{shown}</output>

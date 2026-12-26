@@ -6,7 +6,7 @@ import {
   at, currentOwner, cursor, drawRow, effect, event, flush, get, hot, hydrating, INDEX, isMarker, LIGHT,
   Mismatch, mountBlock, move_cursor, nodes, notify, onDestroy, reconcile, regionBefore, restore,
   RowWriter, seekList, seekRegion, set, Signal, slotText, state, template, track, unmountBlock, untrack,
-  use_engine, watch_keys, WRITE_INDEX, type Block, type BlockFn, type DrawnRow, type WriteRow,
+  use_engine, watch_keys, write_page, WRITE_INDEX, type Block, type BlockFn, type DrawnRow, type WriteRow,
 } from "./index.ts";
 import { FORMAT_VERSION, HEADER_WORDS, MAGIC, NUM_LANE, Op } from "./ops.ts";
 import type { Block as TemplateBlock, Blocks, Host as BlockHost } from "./blocks.ts";
@@ -542,8 +542,7 @@ function applyCommands(i: WasmInstance): void {
   try {
     const c = new Uint32Array(buf, 0, HEADER_WORDS + n);
     const nums = new Float64Array(buf, NUM_LANE, NUM_LANE_LEN);
-    if (i.m.ap) i.m.ap.apply(i, c, nums);
-    else runCommands(i, c, nums);
+    write_page(() => (i.m.ap ? i.m.ap.apply(i, c, nums) : runCommands(i, c, nums)));
   } finally {
     x.i();
   }
