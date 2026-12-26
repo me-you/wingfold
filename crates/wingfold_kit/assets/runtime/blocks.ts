@@ -157,7 +157,7 @@ export function blocks(host: Host, strs: (string | undefined)[], defs: [number[]
 }
 
 /** Words of a command Wingfold writes (head word included). */
-function words(head: number): number {
+export function words(head: number): number {
   const op = head & 0xff;
   if (op >= 0xc0 && op <= 0xef) return 1 + (head >>> 8);
   return op === 0x22 || op === 0x2c || op === 0x2d ? 4 : op >= 0x12 && op <= 0x14 ? 2 : 3;

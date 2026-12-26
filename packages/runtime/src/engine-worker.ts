@@ -149,6 +149,7 @@ function workerReply(host: WorkerHost, msg: any[]): void {
       }
     }
     if (f.inst && cmds.length > HEADER_WORDS) {
+      hot.engineWrites?.(f.inst, cmds);
       runCommands(f.inst, cmds, nums);
       hot.engineRan?.(f.inst);
     }

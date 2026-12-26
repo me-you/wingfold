@@ -1,0 +1,26 @@
+<script lang="ts" engine="js">
+  interface Player { id: i32; name: string; score: i32 }
+  let players = $state<Player[]>([
+    { id: 1, name: "Ada", score: 30 },
+    { id: 2, name: "Bob", score: 50 },
+  ])
+  let ranked = $derived(players.toSorted((a, b) => b.score - a.score))
+  let seen = $state<i32>(0)
+  function boost(id: i32) {
+    const i = players.findIndex((p) => p.id === id)
+    if (i >= 0) players[i].score += 25
+  }
+  // Changes a value nothing on the page shows.
+  function note() {
+    seen += 1
+  }
+  function fill() {
+    for (let i = 3; i <= 150; i++) players.push({ id: i, name: "More", score: i })
+  }
+</script>
+
+<button class="note" onclick={() => note()}>note</button>
+<button class="fill" onclick={() => fill()}>fill</button>
+{#each ranked as p (p.id)}
+  <button class="row" onclick={() => boost(p.id)}>{p.name}: {p.score}</button>
+{/each}

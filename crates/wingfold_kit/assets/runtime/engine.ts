@@ -542,6 +542,7 @@ function applyCommands(i: WasmInstance): void {
   try {
     const c = new Uint32Array(buf, 0, HEADER_WORDS + n);
     const nums = new Float64Array(buf, NUM_LANE, NUM_LANE_LEN);
+    hot.engineWrites?.(i, c);
     write_page(() => (i.m.ap ? i.m.ap.apply(i, c, nums) : runCommands(i, c, nums)));
   } finally {
     x.i();

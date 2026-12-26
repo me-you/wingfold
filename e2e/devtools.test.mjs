@@ -1,0 +1,93 @@
+// The debug panel (packages/runtime/src/devtools.ts) and the engines: how often each component updated.
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { JSDOM } from "jsdom";
+
+const root = resolve(import.meta.dirname, "..");
+const wf = process.env.WINGFOLD_BIN ?? join(root, "target/debug/wingfold");
+const runtime = join(root, "packages/runtime/src/index.ts");
+const names = ["Ranked", "RankedJs", "RankedWasm", "Plain"];
+const out = mkdtempSync(join(tmpdir(), "wf-devtools-"));
+let $, tools;
+
+const build = (dir, ...flags) =>
+  execFileSync(wf, ["build", ...names.map((n) => join(root, "e2e/devtools-fixtures", n + ".wf")), "--out", join(out, dir), "--dev", "--runtime", runtime, ...flags], { stdio: "pipe" });
+
+before(async () => {
+  const dom = new JSDOM("<!doctype html><body></body>", { url: "http://localhost/", pretendToBeVisual: true });
+  const w = dom.window;
+  Object.assign(globalThis, { window: w, document: w.document, location: w.location, sessionStorage: w.sessionStorage, localStorage: w.localStorage });
+  globalThis.addEventListener = w.addEventListener.bind(w);
+  build("auto");
+  build("static-js", "--static-js");
+  build("wasm", "--wasm");
+  $ = await import(runtime);
+});
+after(() => rmSync(out, { recursive: true, force: true }));
+
+async function shown(dir, name) {
+  const { default: C } = await import(join(out, dir, name + ".js"));
+  const host = document.body.appendChild(document.createElement("div"));
+  const known = new Set(window.__wf_devtools?.instances().map((i) => i.id));
+  const app = $.mount(C, host);
+  tools = window.__wf_devtools;
+  const { id } = tools.instances().find((i) => !known.has(i.id));
+  return {
+    app,
+    host,
+    info: () => tools.instances().find((i) => i.id === id),
+    snap: () => tools.snapshot().instances.find((i) => i.id === id),
+    click: (q = ".row") => host.querySelector(q).dispatchEvent(new window.MouseEvent("click", { bubbles: true })),
+    select: () => {
+      tools.select(id);
+      const shadow = document.querySelector("[data-wf-devtools]").shadowRoot;
+      return { row: shadow.querySelector('.row[aria-current="true"]'), detail: shadow.querySelector(".detail") };
+    },
+  };
+}
+
+for (const [dir, name] of [["auto", "Ranked"], ["auto", "RankedJs"], ["auto", "RankedWasm"], ["static-js", "Ranked"], ["wasm", "Ranked"], ["auto", "Plain"], ["wasm", "Plain"]]) {
+  test(`${dir} ${name}: one update per change of the page`, async () => {
+    const c = await shown(dir, name);
+    assert.equal(c.info().updates, 0, "the first render is not one");
+    for (let n = 0; n < 3; n++) c.click();
+    assert.equal(c.info().updates, 3);
+    assert.equal(c.snap().updates, 3, "the extension's");
+    if (name !== "Plain") {
+      const text = c.host.textContent;
+      c.click(".note");
+      assert.equal(c.host.textContent, text);
+      assert.equal(c.info().updates, 3, "nothing on the page changed");
+      assert.equal(c.info().state.seen, 1);
+    }
+    assert.match(c.select().row.textContent, /×3/);
+  });
+}
+
+test("Flash updates shows the updates of WebAssembly components too", async () => {
+  const c = await shown("wasm", "Plain");
+  const root = document.querySelector("[data-wf-devtools]").shadowRoot;
+  const before = root.childElementCount;
+  // jsdom has no layout: give the component a box.
+  const rects = window.Range.prototype.getClientRects;
+  const rect = window.Range.prototype.getBoundingClientRect;
+  const box = { left: 1, top: 1, right: 11, bottom: 11, width: 10, height: 10, x: 1, y: 1 };
+  window.Range.prototype.getBoundingClientRect = () => box;
+  window.Range.prototype.getClientRects = () => [box];
+  const own = window.Element.prototype.getBoundingClientRect;
+  window.Element.prototype.getBoundingClientRect = () => box;
+  try {
+    tools.flash(true);
+    c.click();
+    assert.equal(root.childElementCount, before + 1);
+  } finally {
+    tools.flash(false);
+    window.Range.prototype.getBoundingClientRect = rect;
+    window.Range.prototype.getClientRects = rects;
+    window.Element.prototype.getBoundingClientRect = own;
+  }
+});

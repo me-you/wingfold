@@ -1643,6 +1643,8 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                     &[
                         ("./index.ts", "./index.js"),
                         ("./engine.ts", "./engine.js"),
+                        ("./blocks.ts", "./blocks.js"),
+                        ("./ops.ts", "./ops.js"),
                         ("./dev-hooks.ts", "./index.js"),
                     ],
                 )?,

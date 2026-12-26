@@ -268,11 +268,13 @@ export const hot: {
   engine: ((i: WasmInstance) => void) | null;
   /** An engine instance ran (a handler, a write from JS): its values may have changed. */
   engineRan: ((i: WasmInstance) => void) | null;
+  /** An engine instance is about to write what these commands say (before `engineRan`). */
+  engineWrites: ((i: WasmInstance, commands: Uint32Array) => void) | null;
   /** The mount places of the component that just finished running (hot updates). */
   live: (() => Set<() => void> | undefined) | null;
   /** The owner code runs under now (a component's, while its script runs). */
   owner: () => object | null;
-} = { state: null, derived: null, block: null, write: null, run: null, engine: null, engineRan: null, live: null, owner: () => owner };
+} = { state: null, derived: null, block: null, write: null, run: null, engine: null, engineRan: null, engineWrites: null, live: null, owner: () => owner };
 
 /** Development builds (`hot.ts`): how to mount the component that just ran here again, with its newest code, until destroyed. */
 function hotSwap(swap: () => void, o: Owner): void {

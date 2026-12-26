@@ -29,7 +29,9 @@
 
 import { flush, get, hot, onDestroy, set, untrack, type Component, type Derived, type Props, type Signal } from "./index.ts";
 import { engine_read, engine_write, type WasmInstance } from "./engine.ts";
+import { words } from "./blocks.ts";
 import { dev, type How } from "./dev-hooks.ts";
+import { HEADER_WORDS, Op } from "./ops.ts";
 
 interface Owner {
   parent: Owner | null;
@@ -45,9 +47,9 @@ interface Inst {
   states: { name: string; get: () => unknown; set: (v: unknown) => void }[];
   deriveds: { name: string; get: () => unknown }[];
   /** Engine slots and what the Updates tab last saw of them. */
-  engine?: { inst: WasmInstance; states: [string, number][]; last: Map<number, string> };
+  engine?: { inst: WasmInstance; states: [string, number][]; last: Map<number, string>; wrote: boolean };
   alive: boolean;
-  /** Times one of its effects ran again (its DOM updated). */
+  /** Times one of its effects ran again, or its engine wrote the page (its DOM updated). */
   updates: number;
 }
 
@@ -155,7 +157,7 @@ export function created(
         st.push([name, k]);
       }
     });
-    inst.engine = { inst: engine, states: st, last: new Map(st.map(([, k]) => [k, fingerprint(read(() => engine_read(engine, k)))])) };
+    inst.engine = { inst: engine, states: st, last: new Map(st.map(([, k]) => [k, fingerprint(read(() => engine_read(engine, k)))])), wrote: false };
     byEngine.set(engine, inst);
   }
   insts.set(inst.id, inst);
@@ -208,11 +210,25 @@ function fingerprint(v: unknown): string {
   }
 }
 
-// An engine ran: log the `$state`s it changed (they are not signals JS writes).
+// An engine writes the page itself, without an effect: an update of its component,
+// unless it only tells JS what changed (then effects write).
+hot.engineWrites = (e, c) => {
+  const en = byEngine.get(e)?.engine;
+  if (!en) return;
+  for (let k = HEADER_WORDS; k < c.length && !en.wrote; k += words(c[k])) {
+    en.wrote = c[k] !== Op.Notify && c[k] !== Op.RowChanged && c[k] !== Op.ArrayReshaped;
+  }
+};
+
+// An engine ran: count it if it wrote the page, and log the `$state`s it changed (they are not signals JS writes).
 hot.engineRan = (e) => {
   const inst = byEngine.get(e);
   const en = inst?.engine;
   if (!inst || !en) return;
+  if (en.wrote) {
+    en.wrote = false;
+    updated(inst);
+  }
   let any = false;
   for (const [name, k] of en.states) {
     const v = read(() => engine_read(e, k));
@@ -228,11 +244,15 @@ hot.engineRan = (e) => {
 };
 hot.run = (o) => {
   const i = instOf(o as Owner);
-  if (!i) return;
+  if (i) updated(i);
+};
+
+/** The component's DOM updated. */
+function updated(i: Inst): void {
   i.updates++;
   version++;
   if (flashOn) flash(i);
-};
+}
 
 /** Shows the panel's button and listens to the router (once). `kit`: started by `wingfold kit dev`. */
 export function start(opts: { kit?: boolean } = {}): void {
