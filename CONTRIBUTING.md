@@ -102,7 +102,7 @@ Each release:
 3. Marketplace: on the publisher page, "…" → "Update" → upload `wingfold.vsix`. It takes a few minutes to appear.
 4. Open VSX: `npx ovsx publish wingfold.vsix -p <token>`.
 
-The Marketplace rejects SVG icons and SVG images in the README; images need `https` URLs. The icon is `packages/vscode/icon.png` (128×128).
+The Marketplace rejects SVG icons and SVG images in the README; images need `https` URLs. The icon is `packages/vscode/icon.png` (256×256). The README's screenshots are in `docs/store/vscode/`, read from `main` on GitHub: push them before publishing.
 
 ### The DevTools extension (Chrome Web Store)
 
@@ -116,6 +116,8 @@ Each release:
 
 The extension asks for no permissions and sends no data: it only reads `window.__wf_devtools` of the inspected page through `chrome.devtools.inspectedWindow.eval`.
 
+The listing's images are in `docs/store/chrome/`: screenshots (1280×800) and the promo tiles (440×280, 1400×560).
+
 Edge users can install from the Chrome Web Store. To also list it in Edge Add-ons, the same zip goes to the Microsoft Partner Center (<https://partner.microsoft.com/dashboard/microsoftedge>).
 
 ### Icons
@@ -123,7 +125,7 @@ Edge users can install from the Chrome Web Store. To also list it in Edge Add-on
 The PNG icons are made from the SVGs in `scripts/icons/` (the logo on a dark tile):
 
 ```sh
-rsvg-convert scripts/icons/vscode.svg -o packages/vscode/icon.png
+rsvg-convert -w 256 -h 256 scripts/icons/vscode.svg -o packages/vscode/icon.png
 rsvg-convert scripts/icons/chrome.svg -o packages/devtools-extension/icons/icon-128.png   # 96×96 artwork with 16 px of padding, as the store asks
 for s in 16 32 48; do rsvg-convert -w $s -h $s scripts/icons/chrome-small.svg -o packages/devtools-extension/icons/icon-$s.png; done
 ```

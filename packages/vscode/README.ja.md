@@ -18,6 +18,14 @@
   - 整形（Format Document）：マークアップの字下げ（`wingfold fmt`）、`<script>` は TypeScript、`<style>` は CSS の整形。タブ・スペースはエディタの設定どおり
   - `.wf` のファイル名の変更・移動（フォルダーごとも）で、それを読み込む import を書き換える（移動したコンポーネント自身の相対 import も）
 
+## 画面
+
+![テンプレートの式の中で、props の型に沿った補完](https://raw.githubusercontent.com/me-you/wingfold/main/docs/store/vscode/1-completion.png)
+
+![テンプレートの該当箇所と「問題」に出る TypeScript のエラー](https://raw.githubusercontent.com/me-you/wingfold/main/docs/store/vscode/2-type-errors.png)
+
+![.wf と .ts をまたいだ共有の状態の参照](https://raw.githubusercontent.com/me-you/wingfold/main/docs/store/vscode/3-references.png)
+
 ## 必要なもの
 
 `wingfold` コマンド（各コンポーネントを TypeScript に変換するのに使います）：`npm install -g @wingfold/cli` か `cargo install wingfold_cli` で入ります。PATH にないときは、設定の `wingfold.path` に場所を書いてください。
