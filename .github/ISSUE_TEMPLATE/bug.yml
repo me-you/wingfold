@@ -1,0 +1,41 @@
+name: Bug
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead. Include the error message, if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce it
+      description: The smallest component or app that shows it, and the steps.
+      placeholder: |
+        ```svelte
+        <script lang="ts">
+          let count = $state(0)
+        </script>
+
+        <button onclick={() => (count += 1)}>{count}</button>
+        ```
+
+        1. Click the button
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Wingfold version
+      description: From `package.json` or `Cargo.toml`
+      placeholder: 0.1.1
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: How the app is built and run (Kit, `@wingfold/vite` or `wingfold build`; Node, Bun, Deno, Workers or the Rust server), the OS and the browser

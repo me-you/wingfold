@@ -54,6 +54,24 @@ The PostgreSQL test runs when `WF_TEST_POSTGRES_URL` names a database for it (it
 
 Before calling a change done, run the Rust tests, all e2e tests, the Workers tests and the type checks. If you only ran part of them, say so in the pull request.
 
+## Branches, commits and pull requests
+
+**Branches** start from `main` and are named `<kind>/<short-description>`, like `fix/changelog-test`. The kinds are `fix`, `feat`, `docs` and `chore` (tests, CI, dependencies, releases). They are deleted once merged.
+
+**Commits**
+
+- In English. The first line says what changes, starting with a verb ("Keep the state of a moved row"), without a prefix like `fix:`. The body says what and why, when the first line is not enough.
+- One purpose per commit. `Fixes #123` in the body closes the issue; with several, each needs its own "fixes".
+
+**Pull requests**
+
+- One purpose per pull request. Closely related issues can share one, with a commit for each.
+- Say what changes, why, and how you tested it, including what you did not run.
+- If users notice the change, add it to `CHANGELOG.md` under `## [Unreleased]` (add the heading if it is not there), in words for users: `### Added`, `### Changed`, `### Fixed` or `### Removed`. The section becomes the notes of the release. Tests, refactoring and dependency updates stay out.
+- Update the guides in the same pull request (see "Conventions").
+- Merge when `lint` and `test` are green, with "Squash and merge". Use "Rebase and merge" when the commits stand on their own (one per issue). `main` keeps a linear history, so there are no merge commits.
+- Maintainers can bypass the rules of `main`. That is for releases, not for a pull request whose checks have not passed.
+
 ## Maintenance scripts
 
 | Command | What it does |
@@ -62,14 +80,14 @@ Before calling a change done, run the Rust tests, all e2e tests, the Workers tes
 | `node scripts/sync-ai-docs.mjs` | Copies `llms-full.txt` into the skill and packs `docs/ai/wingfold-kit.skill` |
 | `node scripts/version.mjs <version> \| --check` | Sets the version across Cargo, npm and the DevTools extension |
 | `node scripts/release-files.mjs --bins <dir> --out dist-release` | Makes the files of a GitHub release: an archive per platform, the extensions, `SHA256SUMS` |
-| `node scripts/changelog.mjs --version <version> --write` | Adds the commits since the last tag to `CHANGELOG.md` |
+| `node scripts/changelog.mjs --version <version> --write` | Gives the `[Unreleased]` section of `CHANGELOG.md` its version and date. Without `--write`: prints a version's section, the notes of its GitHub release |
 | `node scripts/npm-pack.mjs --bin linux-x64=target/release/wingfold --out dist-npm` | Builds the npm packages (`e2e/dist.test.mjs` installs and tries them) |
 | `node scripts/publish-crates.mjs [--list]` | Publishes the crates in the order of their dependencies, waiting at crates.io's limit for new crates (`release.yml` runs it; `--list` only prints them) |
 
 ## Releasing
 
 1. `node scripts/version.mjs <version>` and `node scripts/changelog.mjs --version <version> --write`
-2. Commit and push. To try the whole release without publishing, run the `release` workflow by hand (Actions → release → Run workflow). Then push a `v<version>` tag.
+2. Commit as `Wingfold <version>` and push to `main` (maintainers can; everything else goes through a pull request). To try the whole release without publishing, run the `release` workflow by hand (Actions → release → Run workflow). Then push a `v<version>` tag.
 3. `.github/workflows/release.yml` checks that the tag is the version, runs every test of `ci.yml`, builds the binaries for five platforms and makes every file of the release. Only then does it publish the npm packages (`NPM_TOKEN`) and the crates (`CARGO_REGISTRY_TOKEN`), and create a GitHub release with the binaries, the VS Code extension, the DevTools extension and `SHA256SUMS`. `NPM_TOKEN` is a granular access token with read and write access to the `@wingfold` scope and "Bypass 2FA"; `CARGO_REGISTRY_TOKEN` needs `publish-new` and `publish-update`. Steps whose token is missing are skipped. crates.io takes 5 new crates at once and then one every 10 minutes: `scripts/publish-crates.mjs` waits, and a failed job can be run again (what is published is skipped).
 4. Publish the VS Code extension and the DevTools extension (below).
 
@@ -122,7 +140,6 @@ Published with the other npm packages: `scripts/npm-pack.mjs` bundles `packages/
 - **Size matters.** The runtime and router ship to browsers: measure before adding (tens of bytes in brotli count). Development-only code goes in separate files, like `hmr.ts`.
 - **Erasable TypeScript.** The runtime is written with `erasableSyntaxOnly`: no constructor parameter properties, enums or namespace values, so Node, Deno and Bun can load it directly.
 - **Four runtimes.** Node, Bun, Deno and Workers must behave the same. If one cannot, document it as a limitation.
-- **Commits.** English, a one-line summary, then what and why in the body.
 
 ## Pitfalls
 

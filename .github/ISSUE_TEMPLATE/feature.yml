@@ -1,0 +1,21 @@
+name: Feature
+description: An idea or an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: The situation, and what is hard or missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: How it could look (code, a command, a screen), if you have an idea.
+  - type: textarea
+    id: open
+    attributes:
+      label: To decide
+      description: Open questions and alternatives.
