@@ -23,6 +23,8 @@ const wrangler = (await import(name).catch((e: { code?: string; message?: string
 })) as Wrangler;
 // (Its default is the current folder's .wrangler, which need not be the project's.)
 const persist = { path: fileURLToPath(new URL(".wrangler/state/v3", project)) };
+// No `Request.cf`: a command has no request, and Wrangler would download one and keep it in the current folder.
+process.env.CLOUDFLARE_CF_FETCH_ENABLED ??= "false";
 const proxy = await wrangler.getPlatformProxy({ configPath, environment: process.env.CLOUDFLARE_ENV, persist });
 /** run.ts calls it before the process ends. */
 (globalThis as { __wf_end?: () => Promise<void> }).__wf_end = () => proxy.dispose();
