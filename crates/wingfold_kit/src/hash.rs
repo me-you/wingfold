@@ -6,7 +6,8 @@
 //! a change anywhere below it renames it too. References are string literals
 //! (in `"…"`, `'…'` or a plain template) that name another client file: `"/_wf/…"`, or `"./…"` / `"../…"` relative
 //! to the file (imports, `new URL("./x.wasm", import.meta.url)`, the module
-//! lists of routes.js). Modules that import each other in a cycle are named by
+//! lists of routes.js), or a list of them the minifier wrote as one string and
+//! `.split(",")`. Modules that import each other in a cycle are named by
 //! their own text alone.
 
 use std::collections::{BTreeMap, HashSet};
@@ -50,7 +51,18 @@ fn resolve(from: &str, spec: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-/// String literals in `text` that name client files: (start, end, target url), the quotes excluded.
+/// The separator of a `.split(",")` that `rest` starts with.
+fn split_by(rest: &str) -> Option<&str> {
+    let arg = rest.strip_prefix(".split(")?;
+    let q = arg
+        .chars()
+        .next()
+        .filter(|c| matches!(c, '"' | '\'' | '`'))?;
+    let (by, after) = arg[1..].split_once(q)?;
+    (!by.is_empty() && after.starts_with(')')).then_some(by)
+}
+
+/// String literals in `text` (or their parts, if they are split at once) that name client files: (start, end, target url), the quotes excluded.
 fn references(
     url: &str,
     text: &str,
@@ -79,6 +91,14 @@ fn references(
                 }
                 if let Some(t) = resolve(url, lit).filter(|t| files.contains_key(t)) {
                     out.push((i + 1, i + 1 + len, t));
+                } else if let Some(by) = split_by(&text[i + 2 + len..]) {
+                    let mut at = i + 1;
+                    for part in lit.split(by) {
+                        if let Some(t) = resolve(url, part).filter(|t| files.contains_key(t)) {
+                            out.push((at, at + part.len(), t));
+                        }
+                        at += part.len() + by.len();
+                    }
                 }
                 i += len + 2;
                 continue;
@@ -208,6 +228,49 @@ mod tests {
         )
         .unwrap();
         assert!(index.contains(&format!("new URL(`./{w}`")), "{index}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A minifier writes long lists of strings as one string and `.split(…)`.
+    #[test]
+    fn lists_written_as_one_string_and_split() {
+        let dir = std::env::temp_dir().join(format!("wf-hash-split-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lib")).unwrap();
+        for f in ["a.js", "b.js", "lib/c,d.js", "e.wasm", "f.css"] {
+            std::fs::write(dir.join(f), f).unwrap();
+        }
+        std::fs::write(
+            dir.join("routes.js"),
+            "f(`/_wf/a.js,/_wf/b.js`.split(`,`));\
+             f(\"/_wf/lib/c,d.js(./e.wasm(/_wf/f.css\".split('('));\
+             f('/_wf/a.js no/file.js ./b.js'.split(' '));\
+             f(`/_wf/a.js,/_wf/b.js`, `one,two`.split(`,`), `/_wf/a.js,`.split(x), `ab`.split(``));\
+             f(`/_wf/b.js`);",
+        )
+        .unwrap();
+        let m = hash_client(&dir).unwrap();
+        let routes =
+            std::fs::read_to_string(dir.join(m["/_wf/routes.js"].trim_start_matches("/_wf/")))
+                .unwrap();
+        let new = |f: &str| m[&format!("/_wf/{f}")].clone();
+        let rel = |f: &str| new(f).replace("/_wf/", "./");
+        assert_eq!(
+            routes,
+            format!(
+                "f(`{a},{b}`.split(`,`));\
+                 f(\"{cd}({e}({f}\".split('('));\
+                 f('{a} no/file.js {rb}'.split(' '));\
+                 f(`/_wf/a.js,/_wf/b.js`, `one,two`.split(`,`), `/_wf/a.js,`.split(x), `ab`.split(``));\
+                 f(`{b}`);",
+                a = new("a.js"),
+                b = new("b.js"),
+                cd = new("lib/c,d.js"),
+                e = rel("e.wasm"),
+                f = new("f.css"),
+                rb = rel("b.js"),
+            )
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

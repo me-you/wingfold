@@ -6,7 +6,7 @@ import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { request as httpRequest } from "node:http";
-import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -1101,6 +1101,29 @@ test("builds are deterministic: the same sources, the same hashed names", () => 
 
 // Bun's and Deno's own servers cannot send 103 or speak HTTP/2: the Node
 // entry (node:http / node:http2) runs on them too and does both.
+test("a page that imports many modules: what routes.js preloads exists (the minifier joins long lists)", () => {
+  const app = mkdtempSync(join(tmpdir(), "wingfold-kit-many-"));
+  const built = mkdtempSync(join(tmpdir(), "wingfold-kit-many-out-"));
+  try {
+    const all = Array.from({ length: 30 }, (_, i) => i + 1);
+    mkdirSync(join(app, "lib"));
+    mkdirSync(join(app, "routes/b"), { recursive: true });
+    for (const n of all) writeFileSync(join(app, `lib/m${n}.ts`), `export const v${n}: number = ${n}\n`);
+    writeFileSync(join(app, "routes/+page.wf"), '<a href="/b/">b</a>\n');
+    writeFileSync(join(app, "routes/b/+page.wf"), `<script lang="ts">\n${all.map((n) => `  import { v${n} } from "../../lib/m${n}.ts"\n`).join("")}</script>\n<p>${all.map((n) => `{v${n}}`).join(" ")}</p>\n`);
+    execFileSync(process.env.WINGFOLD_BIN ?? join(root, "target/debug/wingfold"), ["kit", "build", app, "--out", built], { stdio: "pipe" });
+    const names = JSON.parse(readFileSync(join(built, "manifest.json"), "utf8"));
+    const text = readFileSync(join(built, "client", names["/_wf/routes.js"]), "utf8");
+    assert.match(text, /\.split\(/, "the list is long enough to be joined");
+    const files = text.match(/\/_wf\/[^`"',]+/g);
+    for (const n of all) assert.ok(files.includes(names[`/_wf/app/lib/m${n}.js`]), `m${n}`);
+    assert.deepEqual(files.filter((f) => !existsSync(join(built, "client", f))), []);
+  } finally {
+    rmSync(app, { recursive: true, force: true });
+    rmSync(built, { recursive: true, force: true });
+  }
+});
+
 const nodeEntry = {
   node: (f) => [process.execPath, [f]],
   bun: (f) => [runner("bun"), [f]],

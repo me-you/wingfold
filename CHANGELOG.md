@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Going to a page that imports more than 25 modules downloads them ahead again. `routes.js` had their names
+  without the hashes, so each of those requests was a 404 (the page still loaded, later).
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
