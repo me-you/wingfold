@@ -913,9 +913,10 @@ Times are in UTC, or in the timezone of `app/wf.json`:
 |---|---|
 | Your own server | Start `node dist/server/cron.js` (or with `bun`, `deno run -A`) next to the web server, **only one of them**. It runs each command in a process of its own, skips a run while the one before is not finished, and does not make up for the time it was not running. Or call `run.js` from the system's cron |
 | Cloudflare Workers | `workers.js` has a `scheduled` handler. Put the cron triggers that the build shows into the Wrangler configuration (it warns when they are missing). They are in UTC, with the days of the week by name. To remove the last one, write `crons = []`: without the key the old triggers stay |
-| Vercel | The build writes [Vercel Schedules](https://vercel.com/docs/schedules) (in beta) and a function that has no URL. They run on production deployments only, and may start some minutes late. On the Hobby plan, at most every 15 minutes |
-| Netlify | The build writes a scheduled function for each command. It has 30 seconds, and runs on published deploys only |
+| Vercel (experimental) | The build writes [Vercel Schedules](https://vercel.com/docs/schedules) (in beta) and a function that has no URL. They run on production deployments only, and may start some minutes late. On the Hobby plan, at most every 15 minutes |
+| Netlify (experimental) | The build writes a scheduled function for each command. It has 30 seconds, and runs on published deploys only |
 
+- **Experimental**: schedules on Vercel and Netlify have not been tried on real deployments yet. Check in their dashboards that a run arrives before you rely on it, and [report](https://github.com/me-you/wingfold/issues) what does not work
 - Cloudflare and Netlify know only UTC. The build turns the schedule into UTC; with daylight saving time it names both hours, and the server runs the command at the right one
 - When the clocks go back, a command at a set hour runs once. A time that is skipped when they go forward does not run that day
 - No scheduler promises exactly one run. Write commands so that a second run does no harm, or record `scheduledAt` under a unique key first

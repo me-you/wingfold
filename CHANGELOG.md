@@ -13,7 +13,8 @@ project follows [Semantic Versioning](https://semver.org/).
   (or `my-app run <name>`) from a build, `app.run()` in tests.
 - Scheduled commands: `export const schedule = "0 3 * * *"`, in the `"timezone"` of `app/wf.json`. They run
   with `node dist/server/cron.js` (or `my-app cron`), Cloudflare cron triggers, Vercel Schedules and
-  Netlify Scheduled Functions.
+  Netlify Scheduled Functions. Vercel and Netlify are experimental: they have not been tried on real
+  deployments yet.
 - `wingfold kit run` gives commands the bindings of Cloudflare Workers (KV, D1, …) with the local data of
   `wrangler dev`, when the project has Wrangler installed.
 

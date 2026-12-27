@@ -927,9 +927,10 @@ node dist/server/run.js cleanup --days 7          # ビルドしたものを実�
 |---|---|
 | 自分のサーバー | `node dist/server/cron.js`（`bun`、`deno run -A` でも）を Web サーバーとは別に起動する。**起動するのは 1 つだけ**。コマンドごとに別のプロセスで動かし、前の回が終わっていなければその回を飛ばす。止まっていた間の分は動かさない。OS の cron から `run.js` を呼んでもよい |
 | Cloudflare Workers | `workers.js` に `scheduled` が付く。ビルドが表示する cron トリガーを Wrangler の設定に書く（足りなければ警告が出る）。UTC で、曜日は名前になる。最後の 1 つをやめるときは `crons = []` と書く（項目ごと消すと、前のトリガーが残る） |
-| Vercel | ビルドが [Vercel Schedules](https://vercel.com/docs/schedules)（ベータ）の設定と、URL のない関数を書く。動くのは本番のデプロイだけ。開始は数分遅れることがある。Hobby プランは 15 分に 1 回まで |
-| Netlify | ビルドがコマンドごとに Scheduled Function を書く。実行は 30 秒まで。動くのは公開中のデプロイだけ |
+| Vercel（実験的） | ビルドが [Vercel Schedules](https://vercel.com/docs/schedules)（ベータ）の設定と、URL のない関数を書く。動くのは本番のデプロイだけ。開始は数分遅れることがある。Hobby プランは 15 分に 1 回まで |
+| Netlify（実験的） | ビルドがコマンドごとに Scheduled Function を書く。実行は 30 秒まで。動くのは公開中のデプロイだけ |
 
+- **実験的**：Vercel と Netlify の定期実行は、実際のデプロイではまだ試していない。使う前に、それぞれの管理画面で実行されたことを確かめる。動かないときは [Issue](https://github.com/me-you/wingfold/issues) へ
 - Cloudflare と Netlify は UTC しか扱えないので、ビルドが UTC に直す。夏時間のある地域では両方の時刻を書いておき、正しいほうでだけコマンドを動かす
 - 時計が戻る日は、時刻を決めたコマンドは 1 回だけ動く。時計が進んで飛ばされた時刻のコマンドは、その日は動かない
 - どの方法も「必ず 1 回だけ」は約束できない。2 回動いても困らないように書くか、先に `scheduledAt` を一意キーで記録する

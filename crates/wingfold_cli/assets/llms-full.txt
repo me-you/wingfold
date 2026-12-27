@@ -510,7 +510,7 @@ export const run = command({ days: v.int({ min: 1 }).default(30), dryRun: v.bool
 - Run it: `wingfold kit run app cleanup --days 7 --dry-run`, or `node dist/server/run.js cleanup` from a build. The file's path is the name (`commands/db/seed.ts` → `db:seed`; lowercase letters, digits, `-`). Shared code in `commands/` starts with `_`
 - Without arguments: `export async function run() { … }`. There is no `ctx` and no `hooks.ts`: put shared work in `lib/*.server.ts` and call it from both sides
 - `schedule`: five fields of numbers, `*`, `,`, `-`, `/`; days of the week 0-6 from Sunday; not a day of the month and a day of the week together; no `MON` or `@daily`. In UTC, or in `"timezone": "Asia/Tokyo"` of `app/wf.json`. A scheduled command has to run without arguments
-- On a server: `node dist/server/cron.js`, one process only, next to the web server (never `setInterval` in the web server). Workers: put the cron triggers the build shows into the Wrangler configuration; `import { env } from "cloudflare:workers"` (KV, D1) also works in `wingfold kit run`, with the local data of `wrangler dev`, when the project has Wrangler installed. Vercel and Netlify: nothing to do
+- On a server: `node dist/server/cron.js`, one process only, next to the web server (never `setInterval` in the web server). Workers: put the cron triggers the build shows into the Wrangler configuration; `import { env } from "cloudflare:workers"` (KV, D1) also works in `wingfold kit run`, with the local data of `wrangler dev`, when the project has Wrangler installed. Vercel and Netlify (experimental): nothing to do
 - A run may come twice: make it harmless
 
 ### Tests (`@wingfold/kit/test`)
