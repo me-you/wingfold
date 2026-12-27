@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crates, publishAll, retryAfter } from "../scripts/publish-crates.mjs";
+import { releaseRun } from "../scripts/release-run.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const node = (...args) => spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
@@ -92,4 +93,16 @@ test("publishing the crates: waits at crates.io's limit, goes on where it stoppe
   assert.deepEqual([...there], ["a", "b", "c", "d", "e"]);
   assert.equal(waits.length, 2);
   await assert.rejects(publishAll([{ name: "f", version: "0.1.0" }], { ...registry, publish: async () => ({ ok: false, output: "error: invalid token" }) }), /f 0\.1\.0 was not published\nerror: invalid token/);
+});
+
+test("a tag publishes the files of a run by hand only if it succeeded on the same commit and they are still there", async () => {
+  const ok = { id: 1, head_sha: "abc", event: "workflow_dispatch", conclusion: "success" };
+  const files = { 1: [{ name: "release", expired: false }], 2: [{ name: "release", expired: true }], 3: [] };
+  const find = (...runs) => releaseRun("abc", async (path) => (path.includes("/artifacts") ? { artifacts: files[path.match(/runs\/(\d+)/)[1]] } : { workflow_runs: runs }));
+  assert.equal(await find(ok), 1);
+  assert.equal(await find(), null);
+  // The newest first: one whose files are gone, or that made none, gives way to an older one.
+  assert.equal(await find({ ...ok, id: 2 }, { ...ok, id: 3 }, ok), 1);
+  assert.equal(await find({ ...ok, id: 2 }), null);
+  for (const other of [{ head_sha: "abd" }, { event: "push" }, { conclusion: "failure" }]) assert.equal(await find({ ...ok, ...other }), null, JSON.stringify(other));
 });

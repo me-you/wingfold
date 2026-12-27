@@ -82,12 +82,13 @@ Before calling a change done, run the Rust tests, all e2e tests, the Workers tes
 | `node scripts/release-files.mjs --bins <dir> --out dist-release` | Makes the files of a GitHub release: an archive per platform, the extensions, `SHA256SUMS` |
 | `node scripts/changelog.mjs --version <version> --write` | Gives the `[Unreleased]` section of `CHANGELOG.md` its version and date. Without `--write`: prints a version's section, the notes of its GitHub release |
 | `node scripts/npm-pack.mjs --bin linux-x64=target/release/wingfold --out dist-npm` | Builds the npm packages (`e2e/dist.test.mjs` installs and tries them) |
+| `node scripts/release-run.mjs` | Finds the `release` run by hand on this commit, whose files a tag publishes (`release.yml` runs it) |
 | `node scripts/publish-crates.mjs [--list]` | Publishes the crates in the order of their dependencies, waiting at crates.io's limit for new crates (`release.yml` runs it; `--list` only prints them) |
 
 ## Releasing
 
 1. `node scripts/version.mjs <version>` and `node scripts/changelog.mjs --version <version> --write`
-2. Commit as `Wingfold <version>` and push to `main` (maintainers can; everything else goes through a pull request). To try the whole release without publishing, run the `release` workflow by hand (Actions → release → Run workflow). Then push a `v<version>` tag.
+2. Commit as `Wingfold <version>` and push to `main` (maintainers can; everything else goes through a pull request). To try the whole release without publishing, run the `release` workflow by hand (Actions → release → Run workflow). When it is green, push a `v<version>` tag on the same commit: the release publishes the files of that run, without testing and building again. Without such a run it does everything itself.
 3. `.github/workflows/release.yml` checks that the tag is the version, runs every test of `ci.yml`, builds the binaries for five platforms and makes every file of the release. Only then does it publish the npm packages (`NPM_TOKEN`) and the crates (`CARGO_REGISTRY_TOKEN`), and create a GitHub release with the binaries, the VS Code extension, the DevTools extension and `SHA256SUMS`. `NPM_TOKEN` is a granular access token with read and write access to the `@wingfold` scope and "Bypass 2FA"; `CARGO_REGISTRY_TOKEN` needs `publish-new` and `publish-update`. Steps whose token is missing are skipped. crates.io takes 5 new crates at once and then one every 10 minutes: `scripts/publish-crates.mjs` waits, and a failed job can be run again (what is published is skipped).
 4. Publish the VS Code extension and the DevTools extension (below).
 
