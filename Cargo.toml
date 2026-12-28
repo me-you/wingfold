@@ -52,6 +52,16 @@ opt-level = 3
 [profile.dev.package.fdeflate]
 opt-level = 3
 
+# Smaller binaries (`cargo install` too): without the names of functions, which only a debugger reads.
+[profile.release]
+strip = "symbols"
+
+# The published binaries (release.yml): about a third smaller again, but slow to build.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+
 # @wingfold/compiler (scripts/build-compiler.mjs): a small module rather than the fastest one.
 [profile.npm-wasm]
 inherits = "release"

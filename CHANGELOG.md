@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The published `wingfold` binaries are about a third smaller.
+- Components that use only common events (`onclick`, `oninput`, …) no longer ship the code for the others when
+  a bundler builds the app. Compiled components need the `@wingfold/runtime` of the same version.
+
 ## [0.2.1] - 2026-12-28
 
 ### Fixed
