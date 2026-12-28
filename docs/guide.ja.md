@@ -882,6 +882,7 @@ await c.click("button");                           // type・fire・find・findA
 
 - しくみ：`wingfold kit build` に `--no-hash` を足し（コンポーネントを元のパスで見つけるため）、そのビルドの `fetch` の入口（`packages/kit/src/fetch.ts`。Workers のアダプターと共通にした）を直接呼ぶ。ブラウザ用のモジュールが読む `/_wf/…` は Node のモジュールのフック（`module.registerHooks`、古い Node では `module.register`）でビルドのフォルダに向ける
 - 描画したコンポーネントの `fetch("/api/…")` は、それを描画した `testApp()` に届く（Cookie も共通）ので、1 つのテストで複数のアプリやセッションを使える。イベントは `click`・`type`・`fire` で送る（要素に直接送ったイベントから始まる `fetch` は、最後に作った `testApp()` に届く）。WebAssembly のコンポーネントの `.wasm` はビルドから読む。DOM は、テストが用意したもの（happy-dom など）がなければ jsdom を使う
+- Bun で jsdom 31 を使うには Bun 1.5 以上が要る。Bun 1.4 では `render()` が `undiciInterceptors.decompress is not a function` で失敗する（Bun 内蔵の `undici` にまだないため）。Bun を上げるか、jsdom 30 を使う
 - `testApp({ env })` は環境変数を `process.env` に入れてからアプリを読み込む。`build: false` で既存のビルドを使う。`app`・`out`・`cwd` も指定できる
 - 中身はVanilla JS（`packages/kit/test/index.js`、型は `index.d.ts`）：Node は `node_modules` の中の `.ts` の型を外さないため
 

@@ -868,6 +868,7 @@ await c.click("button");                           // type, fire, find, findAll,
 
 - How it works: `wingfold kit build` runs with `--no-hash` (to find components by their original paths), and the build's `fetch` entry (`packages/kit/src/fetch.ts`, shared with the Workers adapter) is called directly. The `/_wf/…` imports of browser modules are pointed at the build folder with Node's module hooks (`module.registerHooks`, or `module.register` on older Node)
 - A rendered component's `fetch("/api/…")` reaches the `testApp()` that rendered it (sharing its cookies), so several apps or sessions can be used in one test. Send events with `click`, `type` and `fire`: a `fetch` started by an event sent to the element directly goes to the latest `testApp()`. The `.wasm` files of WebAssembly components are read from the build. The DOM is jsdom unless the test set one up (happy-dom and the like)
+- With Bun, jsdom 31 needs Bun 1.5 or later: on Bun 1.4 `render()` fails with `undiciInterceptors.decompress is not a function` (Bun's own `undici` lacks it there). Update Bun, or use jsdom 30
 - `testApp({ env })` puts environment variables into `process.env` before loading the app. `build: false` uses an existing build. `app`, `out` and `cwd` can be given too
 - It is plain JS (`packages/kit/test/index.js`, with types in `index.d.ts`), because Node does not strip types from `.ts` inside `node_modules`
 
