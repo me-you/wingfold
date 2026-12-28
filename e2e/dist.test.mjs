@@ -84,7 +84,7 @@ test(`npm packages (${platform}): install, wingfold create, check, build, start`
   // npm test: tests/app.test.ts with @wingfold/kit/test (a build in .wf, jsdom), and its types.
   const t = spawnSync("npm", ["test"], { cwd: app, encoding: "utf8", env: testEnv });
   assert.equal(t.status, 0, t.stdout + t.stderr);
-  assert.match(t.stdout, /# pass 5\b/);
+  assert.match(t.stdout, /^ℹ pass 5$/m);
   const tsc = spawnSync("npx", ["tsc", "-p", "tests"], { cwd: app, encoding: "utf8" });
   assert.equal(tsc.status, 0, "the test file and @wingfold/kit/test's types: " + tsc.stdout);
 
@@ -154,6 +154,6 @@ for (const pm of ["pnpm", "bun"]) {
     run("install");
     run("run", "build");
     run("run", "check");
-    assert.match(run("run", "test"), /# pass 5\b/);
+    assert.match(run("run", "test"), /^ℹ pass 5$/m);
   });
 }

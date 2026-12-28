@@ -27,6 +27,8 @@
 //!                                   an app (app/routes/…) for Bun, Node.js and
 //!                                   Cloudflare Workers (and Deno): server rendering, API
 //!                                   endpoints, client builds
+//!   wingfold test [<files|dirs…>] [--app <dir>] [--frontend | --backend] [--name <text|/regex/>] [--workers <n>] [--isolate] [--reporter <name>]
+//!                                   runs *.test.ts (node:test) against the app, built once
 //!   wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]
 //!                                   compile .wf / .wf.ts to JS modules.
 //!                                   Default (--auto): per component, the numeric
@@ -47,6 +49,7 @@ use std::process::ExitCode;
 
 mod create;
 mod run;
+mod test;
 
 use wingfold_ir::*;
 use wingfold_js::EngineChoice;
@@ -63,6 +66,7 @@ pub(crate) fn main() -> ExitCode {
         Some("check") => return check_cmd(&args[1..]),
         Some("fmt") => return fmt_cmd(&args[1..]),
         Some("convert") => return convert_cmd(&args[1..]),
+        Some("test") => return test::test_cmd(&args[1..]),
         Some("kit") if args.get(1).map(String::as_str) == Some("build") => {
             return kit_build_cmd(&args[2..])
         }
@@ -235,7 +239,7 @@ impl wingfold_rs::World for RsDir {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql [--orm drizzle|prisma]] [--rust [--shuttle] [--wingfold-path <dir> | --wingfold-git <url> | --wingfold-version <v>]]\n  wingfold --version\n  wingfold parse <file.wf>\n  wingfold ir <file.wf>\n  wingfold check <files|dirs…> [--explain] [--perf] [--json] [--types [--emit-dts] [--tsc <path>] [--root <dir>]]\n  wingfold shadow <file.wf>\n  wingfold rs <file.wf> [--props <json>]\n  wingfold fmt <files|dirs…> [--check] [--stdin] [--indent <n> | --tabs]\n  wingfold convert <files|dirs…> [--out <dir>] [--json] [--no-check]   (.vue, .jsx, .tsx → .wf)\n  wingfold kit build <app> --out <dir> [--title <text>] [--no-minify] [--no-compress] [--no-hash] [--adapter vercel|netlify] [--runtime node,bun,deno,workers]\n  wingfold kit dev <app> [--port 3000] [--runtime node|bun|deno] [--title <text>]\n  wingfold kit run <app> [--runtime node|bun|deno] [<command> [--<argument> <value> …]]   (app/commands)\n  wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]\n\n`wf` is a short alias of `wingfold`."
+        "usage:\n  wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql [--orm drizzle|prisma]] [--rust [--shuttle] [--wingfold-path <dir> | --wingfold-git <url> | --wingfold-version <v>]]\n  wingfold --version\n  wingfold parse <file.wf>\n  wingfold ir <file.wf>\n  wingfold check <files|dirs…> [--explain] [--perf] [--json] [--types [--emit-dts] [--tsc <path>] [--root <dir>]]\n  wingfold shadow <file.wf>\n  wingfold rs <file.wf> [--props <json>]\n  wingfold fmt <files|dirs…> [--check] [--stdin] [--indent <n> | --tabs]\n  wingfold convert <files|dirs…> [--out <dir>] [--json] [--no-check]   (.vue, .jsx, .tsx → .wf)\n  wingfold kit build <app> --out <dir> [--title <text>] [--no-minify] [--no-compress] [--no-hash] [--adapter vercel|netlify] [--runtime node,bun,deno,workers]\n  wingfold kit dev <app> [--port 3000] [--runtime node|bun|deno] [--title <text>]\n  wingfold kit run <app> [--runtime node|bun|deno] [<command> [--<argument> <value> …]]   (app/commands)\n  wingfold test [<files|dirs…>] [--app <dir>] [--frontend | --backend] [--name <text|/regex/>] [--workers <n>] [--isolate] [--reporter <name>]\n  wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]\n\n`wf` is a short alias of `wingfold`."
     );
     ExitCode::from(2)
 }

@@ -352,14 +352,17 @@ fn add_db(path: &str, text: String, db: Db, orm: Orm) -> String {
     match path {
         "package.json" => {
             let scripts = match orm {
-                Orm::Drizzle => "\"test\": \"node --test\",\n    \"predev\": \"drizzle-kit migrate\",\n    \"db:generate\": \"drizzle-kit generate\",\n    \"db:migrate\": \"drizzle-kit migrate\",\n    \"db:studio\": \"drizzle-kit studio\"",
-                Orm::Prisma => "\"test\": \"node --test\",\n    \"postinstall\": \"prisma generate\",\n    \"predev\": \"prisma migrate deploy\",\n    \"db:migrate\": \"prisma migrate dev\",\n    \"db:deploy\": \"prisma migrate deploy\",\n    \"db:studio\": \"prisma studio\"",
+                Orm::Drizzle => "\"test\": \"wingfold test\",\n    \"predev\": \"drizzle-kit migrate\",\n    \"db:generate\": \"drizzle-kit generate\",\n    \"db:migrate\": \"drizzle-kit migrate\",\n    \"db:studio\": \"drizzle-kit studio\"",
+                Orm::Prisma => "\"test\": \"wingfold test\",\n    \"postinstall\": \"prisma generate\",\n    \"predev\": \"prisma migrate deploy\",\n    \"db:migrate\": \"prisma migrate dev\",\n    \"db:deploy\": \"prisma migrate deploy\",\n    \"db:studio\": \"prisma studio\"",
             };
             let (deps, dev) = db_packages(db, orm);
-            text.replace("\"test\": \"node --test\"", scripts).replace(
-                "  \"devDependencies\": {\n",
-                &format!("  \"dependencies\": {{\n{deps}  }},\n  \"devDependencies\": {{\n{dev}"),
-            )
+            text.replace("\"test\": \"wingfold test\"", scripts)
+                .replace(
+                    "  \"devDependencies\": {\n",
+                    &format!(
+                        "  \"dependencies\": {{\n{deps}  }},\n  \"devDependencies\": {{\n{dev}"
+                    ),
+                )
         }
         "app/wf.json" => {
             let token = if db == Db::Sqlite {

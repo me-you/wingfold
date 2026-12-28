@@ -6,6 +6,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `wingfold test` runs the tests of an app: it builds the app once and shares processes between the test files, and still
+  gives each file its own copy of the app's modules, page and environment. `npm test` of new apps uses it. Tests written for
+  `node --test` run as they are. `--frontend` and `--backend` run one side only, `--name` the tests of a name.
+
 ### Changed
 
 - The published `wingfold` binaries are about a third smaller.

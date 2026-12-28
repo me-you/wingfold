@@ -1,4 +1,4 @@
-// `npm test`: the app built (into .wf) and called in this process (no server).
+// `npm test` (wingfold test): the app built (into .wf) and called in this process (no server).
 // @wingfold/kit/test: app.get / post / form / page (requests), app.render (a component in jsdom),
 // app.module + app.ctx (call load or an action directly).
 import { test } from "node:test";

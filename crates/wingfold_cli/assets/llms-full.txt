@@ -37,7 +37,7 @@ wingfold check app --types          # Wingfold errors and TypeScript errors (at 
 wingfold check app --types --json   # the same as one JSON object on stdout (for AI and tools; exit code 1 on errors)
 wingfold fmt app                    # re-indents the markup (--check only checks)
 wingfold convert src/components --out app/lib --json  # Vue .vue and React .jsx/.tsx to .wf (the report has the shape of wingfold check --json)
-npm test                            # tests/*.test.ts (node --test with @wingfold/kit/test; see "Tests" below)
+npm test                            # tests/*.test.ts (wingfold test, with node:test and @wingfold/kit/test; see "Tests" below)
 ```
 
 `wf` is a short alias of `wingfold`.
@@ -518,7 +518,7 @@ export const run = command({ days: v.int({ min: 1 }).default(30), dryRun: v.bool
 
 ### Tests (`@wingfold/kit/test`)
 
-Calls the same build as production inside the test process (no server is started). `npm test` = `node --test` (`.ts` runs as it is on Node 22.18 and later). A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
+Calls the same build as production inside the test process (no server is started). `npm test` = `wingfold test`: `*.test.ts` files written with `node:test`, the app built once (Node 22.18 or later; `wingfold test <file>`, `--name <text>`, `--frontend` for the tests that call `render(…)`, `--backend` for the others; exit code 2 when nothing could run). Each file has its own copy of the app's modules, its own page and `process.env`. A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
 
 ```ts
 // tests/app.test.ts

@@ -849,7 +849,35 @@ Not there yet:
 
 ### Tests (`@wingfold/kit/test`)
 
-Calls the app **as the same build as production, inside the test process**. No server and no port, so it is fast and parallel runs never collide. Works from `node --test`, Vitest and Bun's test runner (the `wingfold create` template comes with `npm test` = `node --test` and `tests/app.test.ts`).
+Calls the app **as the same build as production, inside the test process**. No server and no port, so it is fast and parallel runs never collide. Write the tests with `node:test` and run them with **`wingfold test`** (the `wingfold create` template comes with `npm test` = `wingfold test` and `tests/app.test.ts`). `node --test`, Vitest and Bun's test runner work too.
+
+#### `wingfold test`
+
+```sh
+wingfold test                       # every *.test.ts / .mts / .js / .mjs of the project
+wingfold test tests/users.test.ts   # files or folders
+wingfold test --frontend            # only the tests that render components
+wingfold test --backend             # only the others: requests, pages, load, actions, commands
+wingfold test --name "sign in"      # tests by name, or --name "/^sign/i"
+```
+
+It builds the app once and runs the files in a few processes, one file after another, instead of a build and a process for each file. A file still starts from nothing:
+
+| Put back after each file | How |
+|---|---|
+| The app's modules (a database connection, a variable) | Each file gets its own copies |
+| `document`, `window`, `localStorage` | A new page for each file that renders |
+| `before`, `beforeEach` and so on at the top of a file | Only for that file's tests |
+| `process.env`, the current folder, mocks of `node:test` | As they were before the file |
+
+What you put on `globalThis` yourself and the state inside npm packages stay. Give a file that needs it a process of its own with a comment at its top: `// @wingfold-test isolate`.
+
+- `--frontend` runs the tests that call `render(…)`, `--backend` all others, also when a file has both: together they run every test once, as two jobs of a CI for example. A test that renders through a helper function counts as backend, as `render(…)` is not in the test itself: say it for the whole file with `// @wingfold-test frontend` (or `backend`) at its top
+- `--isolate`: a process for every file. `--workers <n>`: how many run at the same time (by default from the number of files and cores; one when `TEST_DATABASE_URL` is set, as the tests share that database). `--app <dir>`: the app's folder (`app`). `--reporter <name>`: a reporter of `node:test` (`spec`, `dot`, `tap`, `junit`) or a package
+- Exit code: 0 all passed, 1 a test failed, 2 nothing could run (a build error, no test files, no test with that `--name`)
+- Needs Node.js 22.18 or later. With Bun, use `bun test`
+
+#### `testApp()`
 
 ```ts
 import { testApp } from "@wingfold/kit/test";

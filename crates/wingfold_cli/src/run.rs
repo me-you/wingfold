@@ -61,7 +61,7 @@ pub(crate) fn kit_run_cmd(args: &[String]) -> ExitCode {
     // A build of its own, in the project (its node_modules are found from there), so that it does not
     // touch the one `wingfold kit dev` serves.
     let wf = project.join(".wf");
-    remove_left_over(&wf);
+    remove_left_over(&wf, "run-");
     let out = wf.join(format!("run-{}", std::process::id()));
     let mut opts = wingfold_kit::KitOptions::new(&app, &out, "Wingfold");
     opts.runtimes = Some(vec![runtime.clone()]);
@@ -101,7 +101,7 @@ pub(crate) fn kit_run_cmd(args: &[String]) -> ExitCode {
 }
 
 /// Runs it to its end, whatever signals come: Ctrl+C reaches the command too, which may take a moment to stop.
-fn wait(mut cmd: Command, program: &str) -> ExitCode {
+pub(crate) fn wait(mut cmd: Command, program: &str) -> ExitCode {
     let _ = ctrlc::set_handler(|| {
         let pid = CHILD.load(Ordering::SeqCst);
         #[cfg(unix)]
@@ -140,15 +140,15 @@ fn wait(mut cmd: Command, program: &str) -> ExitCode {
     }
 }
 
-/// The builds of runs that were killed (`.wf/run-<pid>` of a process that is gone).
-fn remove_left_over(wf: &Path) {
+/// The builds of runs that were killed (`.wf/run-<pid>`, `.wf/test-<pid>-0` of a process that is gone).
+pub(crate) fn remove_left_over(wf: &Path, prefix: &str) {
     #[cfg(unix)]
     for e in std::fs::read_dir(wf).into_iter().flatten().flatten() {
         let name = e.file_name();
         let Some(pid) = name
             .to_str()
-            .and_then(|n| n.strip_prefix("run-"))
-            .and_then(|n| n.parse::<i32>().ok())
+            .and_then(|n| n.strip_prefix(prefix))
+            .and_then(|n| n.split('-').next()?.parse::<i32>().ok())
         else {
             continue;
         };
@@ -160,7 +160,7 @@ fn remove_left_over(wf: &Path) {
         }
     }
     #[cfg(not(unix))]
-    let _ = wf;
+    let _ = (wf, prefix);
 }
 
 /// After `wingfold kit build`: the commands, and what their schedules need.
