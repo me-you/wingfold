@@ -148,6 +148,20 @@ impl R {
             }
         }
     }
+    /// The content of a `<select>` (`out` from `start` on) with `selected` on the options that have
+    /// the value `v` (an array: one of the values), as `$.select` of the JS server runtime.
+    /// `spread`: `v` is a field of `{...obj}`, and null leaves the options as they are.
+    pub fn select<T: Js + ?Sized>(&mut self, start: usize, v: &T, spread: bool) {
+        if spread && v.is_null() {
+            return;
+        }
+        let mut want = Vec::new();
+        let many = v.choices(&mut want);
+        if let Some(html) = select_options(&self.out[start..], &want, many) {
+            self.out.truncate(start);
+            self.out.push_str(&html);
+        }
+    }
     /// `class={expr}` with the component's scope class added.
     pub fn class_attr<T: Js + ?Sized>(&mut self, v: &T, scope: &str) {
         let mut s = String::new();
@@ -158,6 +172,88 @@ impl R {
         s.push_str(scope);
         self.attr("class", s.as_str());
     }
+}
+
+/// `html` with `selected` on the options whose value is in `want` (not `many`: on the first).
+/// None: `html` is not what the generated code writes.
+fn select_options(html: &str, want: &[String], many: bool) -> Option<String> {
+    let b = html.as_bytes();
+    let find = |s: &str, from: usize| html.get(from..)?.find(s).map(|i| i + from);
+    let mut out = String::with_capacity(html.len() + 16);
+    let mut last = 0; // `html` up to here is in `out`
+    let mut found = false;
+    let mut i = 0;
+    while let Some(at) = find("<", i) {
+        i = at;
+        if html[i..].starts_with("<!--") {
+            i += 4;
+            continue;
+        }
+        let option = html[i..].starts_with("<option") && matches!(b.get(i + 7), Some(b' ' | b'>'));
+        while i < b.len() && !matches!(b[i], b' ' | b'>') {
+            i += 1;
+        }
+        let mut value = None;
+        while b.get(i) == Some(&b' ') {
+            let from = i;
+            i += 1;
+            while i < b.len() && !matches!(b[i], b' ' | b'=' | b'>') {
+                i += 1;
+            }
+            let name = &html[from + 1..i];
+            let mut of = "";
+            if b.get(i) == Some(&b'=') {
+                let end = find("\"", i + 2)?;
+                of = &html[i + 2..end];
+                i = end + 1;
+            }
+            if option && name == "value" {
+                value = Some(Cow::Borrowed(of));
+            } else if option && name == "selected" {
+                out.push_str(&html[last..from]);
+                last = i;
+            }
+        }
+        if !option || (found && !many) {
+            continue;
+        }
+        let value = match value {
+            Some(v) => v,
+            // Without `value`, the text is the value.
+            None => Cow::Owned(tag_text(html.get(i + 1..find("</option", i)?)?)),
+        };
+        let value = value
+            .replace("&quot;", "\"")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&");
+        if want.contains(&value) {
+            out.push_str(&html[last..i]);
+            out.push_str(" selected");
+            last = i;
+            found = true;
+        }
+    }
+    out.push_str(&html[last..]);
+    Some(out)
+}
+
+/// The text of `html` without tags and comments, its white space collapsed.
+fn tag_text(html: &str) -> String {
+    let mut text = String::new();
+    let mut tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => tag = true,
+            '>' if tag => tag = false,
+            _ if !tag => text.push(c),
+            _ => {}
+        }
+    }
+    text.split([' ', '\t', '\n', '\x0c', '\r'])
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn trim_from(out: &mut String, start: usize) {
@@ -289,6 +385,17 @@ pub trait Js {
     fn attr_kind(&self) -> AttrKind {
         AttrKind::Value
     }
+    /// null / undefined.
+    fn is_null(&self) -> bool {
+        false
+    }
+    /// The values a `<select>` with this `value` has. True: an array (`multiple`).
+    fn choices(&self, out: &mut Vec<String>) -> bool {
+        let mut s = String::new();
+        self.text(&mut s);
+        out.push(s);
+        false
+    }
 }
 
 impl Js for f64 {
@@ -390,6 +497,18 @@ impl<T: Js> Js for Option<T> {
             None => AttrKind::Absent,
         }
     }
+    fn is_null(&self) -> bool {
+        self.as_ref().is_none_or(|v| v.is_null())
+    }
+    fn choices(&self, out: &mut Vec<String>) -> bool {
+        match self {
+            Some(v) => v.choices(out),
+            None => {
+                out.push(String::new());
+                false
+            }
+        }
+    }
 }
 /// null on the server (an element that does not exist yet).
 impl Js for () {
@@ -402,6 +521,9 @@ impl Js for () {
     }
     fn attr_kind(&self) -> AttrKind {
         AttrKind::Absent
+    }
+    fn is_null(&self) -> bool {
+        true
     }
 }
 
@@ -416,6 +538,12 @@ impl<T: Js> Js for Vec<T> {
         }
     }
     fn truthy(&self) -> bool {
+        true
+    }
+    fn choices(&self, out: &mut Vec<String>) -> bool {
+        for v in self {
+            v.choices(out);
+        }
         true
     }
 }

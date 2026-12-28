@@ -13,6 +13,12 @@ project follows [Semantic Versioning](https://semver.org/).
 - The shapes in an `{#if}`, `{#each}`, `{#await}`, snippet or component inside an `<svg>` are drawn. They were
   made as HTML elements, which show nothing, and a server-rendered page with them was rendered again. The same
   for `<math>`.
+- `bind:value` and `value` of a `<select>` choose the right option when the options come from `{#each}`, `{#if}` or a
+  component, have a `value={…}`, or arrive or change later. The first option showed instead, or none. The server's
+  HTML has it `selected` too: the first option showed until the JavaScript ran.
+- `value` in `{...obj}` on a `<select>` chooses the option.
+- `bind:value` on a `<select multiple>` reads and writes an array. It chose nothing, and the user's choice replaced
+  the array with a string.
 
 ## [0.2.0] - 2026-12-27
 

@@ -124,6 +124,8 @@ The runtime is written as TypeScript that runs once types are erased (erasable s
 
 **Toggling classes**: `<li class="item" class:done={t.done} class:active>` (`class:active` is shorthand for the variable `active`). They are merged with the static classes into one `class`, so server rendering, hydration and every output get the same classes (`examples/ClassToggle.wf`)
 
+**Choosing in a `<select>`**: `bind:value={role}` or `value={role}` on the `<select>` chooses the option with that value, wherever the options come from (`{#each}`, `{#if}`, `<optgroup>`, components) and also when they arrive or change later. When no option has the value, none is chosen (the field is blank), and the variable keeps it. With `multiple` the value is an array: `<select multiple bind:value={tags}>` takes a `$state<string[]>([])`. What the user chooses is always a string. Server rendering writes `selected` on the chosen options, so the right one shows before the JavaScript runs
+
 **Element references (`bind:this`)**: `<input bind:this={input} />` puts the element itself in a `$state`. It is set when rendered and goes back to `null` when the element goes away (`{#if}` and the like). `$effect` runs after rendering, so use it there (focus, measuring, drawing on a canvas, handing it to a library). Type checking makes sure the tag's type (`HTMLInputElement` for `<input>`) fits the variable. It cannot be used on components (`<Card bind:this>`, WF502). It does nothing in server rendering (`examples/Focus.wf`)
 
 ```ts

@@ -459,7 +459,8 @@ fn wasm_only_slots(ir: &ComponentIr, p: &WasmPlan) -> HashSet<String> {
                 BindingKind::Text { value }
                 | BindingKind::ElementText { value }
                 | BindingKind::Attr { value, .. }
-                | BindingKind::Spread { value } => add(&value.deps),
+                | BindingKind::Spread { value }
+                | BindingKind::Select { value, .. } => add(&value.deps),
                 BindingKind::Event { handler, .. } => {
                     // `onclick={fn}` naming a WASM function reads nothing on the JS side.
                     if !p.fn_handlers.contains_key(handler.code.trim()) {
@@ -983,7 +984,30 @@ fn is_ident(s: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'$')
 }
 
+/// What a `<select>` shows, for `$.select`: `undefined` leaves the choice alone.
+/// `v`: an expression in parentheses.
+fn select_value(v: &str, spread: bool) -> String {
+    if spread {
+        format!("{v}?.value ?? undefined")
+    } else {
+        format!("{v} ?? \"\"")
+    }
+}
+
 impl Gen<'_> {
+    /// The variable that `bind:` writes (reported when it is not one).
+    fn bound(&mut self, prop: &str, target: &ExprIr, span: Span) -> Option<String> {
+        if !is_ident(&target.code) {
+            self.diags.push(Diagnostic::error(
+                "WF404",
+                format!("bind:{prop} takes only a variable name (`{}`)", target.code),
+                span,
+            ));
+            return None;
+        }
+        Some(target.code.trim().to_string())
+    }
+
     /// A rewritten expression, wrapped in parentheses.
     fn x(&mut self, e: &ExprIr, locals: &[String], span: Span) -> String {
         self.x_in(e, self.names, locals, span)
@@ -1363,15 +1387,22 @@ impl Gen<'_> {
                     format!("$.spread({el}, () => {});", self.x(value, locals, span))
                 }
                 BindingKind::Bind { prop, target } => {
-                    if !is_ident(&target.code) {
-                        self.diags.push(Diagnostic::error(
-                            "WF404",
-                            format!("bind:{prop} takes only a variable name (`{}`)", target.code),
-                            span,
-                        ));
+                    let Some(state) = self.bound(prop, target, span) else {
                         continue;
-                    }
-                    format!("$.bind({el}, {prop:?}, {});", target.code.trim())
+                    };
+                    format!("$.bind({el}, {prop:?}, {state});")
+                }
+                BindingKind::Select { value, from } => {
+                    let to = match from {
+                        SelectFrom::Bind => match self.bound("value", value, span) {
+                            Some(state) => format!(", {state}"),
+                            None => continue,
+                        },
+                        _ => String::new(),
+                    };
+                    let v = self.x(value, locals, span);
+                    let v = select_value(&v, *from == SelectFrom::Spread);
+                    format!("$.select({el}, () => {v}{to});")
                 }
                 BindingKind::If {
                     branches,

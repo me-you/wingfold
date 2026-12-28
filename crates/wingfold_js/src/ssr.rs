@@ -32,7 +32,7 @@ use wingfold_syntax::Span;
 
 use crate::css::scope_css;
 use crate::rewrite::{rewrite_expr, rewrite_program, rewrite_program_with, Mode};
-use crate::{fail, runtime_imports, strip_types, Engine, JsOptions, JsOutput};
+use crate::{fail, runtime_imports, select_value, strip_types, Engine, JsOptions, JsOutput};
 
 const VOID: &[&str] = &[
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track",
@@ -209,6 +209,9 @@ impl Gen<'_> {
         }
         self.pending.push('<');
         self.pending.push_str(&el.name);
+        // `value` of a <select>: `selected` on the options instead, once they are written.
+        let select = el.name == "select";
+        let mut chosen = Vec::new();
         let mut class_done = false;
         let folded = wingfold_ir::fold_class_directives(&el.attrs);
         for a in folded.as_deref().unwrap_or(&el.attrs) {
@@ -237,6 +240,10 @@ impl Gen<'_> {
                     prop: name, expr, ..
                 } => {
                     let mut v = self.expr(&expr.code, expr.span);
+                    if select && name == "value" {
+                        chosen.push(select_value(&v, false));
+                        continue;
+                    }
                     if name == "class" {
                         class_done = true;
                         if let Some(sc) = self.scope {
@@ -267,10 +274,17 @@ impl Gen<'_> {
                     } else {
                         pieces.join(" + ")
                     };
+                    if select && name == "value" {
+                        chosen.push(v);
+                        continue;
+                    }
                     self.line(&format!("$$o += $.attr({name:?}, {v});"));
                 }
                 Attr::Spread { expr, .. } => {
                     let e = self.expr(&expr.code, expr.span);
+                    if select {
+                        chosen.push(select_value(&e, true));
+                    }
                     self.line(&format!("$$o += $.spread({e});"));
                 }
             }
@@ -291,7 +305,18 @@ impl Gen<'_> {
             let _ = write!(self.pending, "</{}>", el.name);
             return;
         }
-        self.fragment(&el.children);
+        if chosen.is_empty() {
+            self.fragment(&el.children);
+        } else {
+            self.line("$$o += (() => { let $$o = \"\";");
+            self.fragment(&el.children);
+            self.flush();
+            // The last one wins.
+            let html = chosen.iter().fold("$$o".to_string(), |html, v| {
+                format!("$.select({html}, {v})")
+            });
+            self.line(&format!("return {html}; }})();"));
+        }
         let _ = write!(self.pending, "</{}>", el.name);
     }
 

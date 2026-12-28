@@ -1849,6 +1849,7 @@ fn print_explain(ir: &ComponentIr) {
                 BindingKind::Event { event, handler } => (event.as_str(), Some(handler)),
                 BindingKind::Bind { target, .. } => ("bind", Some(target)),
                 BindingKind::Spread { value } => ("spread", Some(value)),
+                BindingKind::Select { value, .. } => ("select", Some(value)),
                 BindingKind::If { .. } => ("if", None),
                 BindingKind::Each { list, .. } => ("each", Some(list)),
                 BindingKind::Await { promise, .. } => ("await", Some(promise)),

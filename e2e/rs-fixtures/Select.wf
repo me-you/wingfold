@@ -1,0 +1,18 @@
+<script lang="ts">
+  // The value of a <select>: `selected` on its options.
+  interface Attrs { value?: string; name: string }
+  let { role = "admin", many = ["a", "<&\">"], n = 2, maybe }: { role?: string; many?: string[]; n?: number; maybe?: string } = $props()
+  let picked = $state("b")
+  let options = ["member", "admin", "<&\">"]
+  let attrs: Attrs = { value: "b", name: "x" }
+  let none: Attrs = { name: "y" }
+</script>
+
+<select value={role}>{#each options as o (o)}<option value={o}>{o}</option>{/each}</select>
+<select value="{role}"><optgroup label="<option>">{#each options as o (o)}<option>{o}</option>{/each}</optgroup></select>
+<select bind:value={picked} class="s"><option value="a" selected>1</option><option> b </option><option value="b">2</option></select>
+<select multiple value={many}>{#each options as o (o)}<option value={o}>{o}</option>{/each}<option value="a">A</option></select>
+<select value={n}><option value={1}>1</option><option value={2}>2</option></select>
+<select value={maybe}><option value="">-</option><option value="a">A</option></select>
+<select value="a" {...attrs}><option value="a">A</option><option value="b">B</option></select>
+<select {...none}><option value="a">A</option><option value="b" selected>B</option></select>

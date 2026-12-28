@@ -42,7 +42,7 @@ const part = `
 <p id="hello">{name}</p>
 <input id="done" type="checkbox" bind:checked={done} onclick={() => checks++} />
 <p id="isdone">{done ? "yes" : "no"} {checks}</p>
-<select id="size" bind:value={size}><option value="s">s</option><option value="l">l</option></select>
+<select id="size" bind:value={size}>{#each ["s", "l"] as v (v)}<option value={v}>{v}</option>{/each}</select>
 <p id="sized">{size}</p>
 <form id="form" onsubmit={send}>
   <input id="draft" bind:value={draft} onkeydown={add} />

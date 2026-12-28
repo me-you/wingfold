@@ -121,6 +121,7 @@ They have to be the value of a variable: `return { n: $state(0) }` is an error (
 | `attr={expression}`, `attr="a {expression} b"`, `{attr}` (shorthand), `{...obj}` | attributes |
 | `onclick={(e) => …}` | events (`oninput`, `onsubmit` and so on alike; `e` has the DOM type) |
 | `bind:value={x}`, `bind:checked={x}` | ties an input to a `$state` (a variable name only; `bind:value={o.a}` is not allowed) |
+| `<select bind:value={x}>`, `<select value={x}>` | chooses the option with that value, also when the options come from `{#each}` or arrive later; do not set `selected` on the options. With `multiple`, `x` is an array (`$state<string[]>([])`). The user's choice is a string |
 | `bind:this={el}` | puts the element itself in a `$state` (`let el = $state<HTMLInputElement \| null>(null)`; usable from `$effect` after rendering; back to `null` when the element goes away; not on components; does nothing in server rendering) |
 | `class:name={expression}`, `class:name` | toggles a class |
 | `{#if a}…{:else if b}…{:else}…{/if}` | |

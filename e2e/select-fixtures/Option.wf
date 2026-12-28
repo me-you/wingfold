@@ -1,0 +1,4 @@
+<script lang="ts">
+  let { v }: { v: string } = $props()
+</script>
+<option value={v}>{v}</option>

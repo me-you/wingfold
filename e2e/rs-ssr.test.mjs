@@ -50,6 +50,7 @@ const cases = {
   "e2e/rs-fixtures/People.wf": [{}, { empty: true }],
   "e2e/rs-fixtures/Table.wf": [{}, { which: 1 }, { which: 2 }],
   "e2e/rs-fixtures/Card.wf": [{ heading: "Heading" }, { heading: "<&>", n: 2.5 }],
+  "e2e/rs-fixtures/Select.wf": [{}, { role: "<&\">", many: [], n: 1, maybe: "a" }, { role: "nobody", many: ["member", "admin"], n: 3 }],
   "e2e/rs-fixtures/Exprs.wf": [
     { title: "Test<x>", ratio: 0.1, words: ["a", "b"] },
     { title: "x & \"y\"", count: 7, ratio: 1 / 3, words: [], flag: true, maybe: "yes" },
@@ -108,5 +109,5 @@ test("wingfold_rs: the same HTML as the JS server rendering, for every component
       compared++;
     });
   }
-  assert.equal(compared, 31);
+  assert.equal(compared, 34);
 });

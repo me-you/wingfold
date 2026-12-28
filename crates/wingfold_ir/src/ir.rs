@@ -177,6 +177,17 @@ pub struct PropBindingIr {
     pub value: ExprIr,
 }
 
+/// What says which `<option>`s are chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum SelectFrom {
+    /// `value={…}`
+    Value,
+    /// `bind:value={state}`: also written when the user chooses.
+    Bind,
+    /// `{...obj}`: `obj.value`, if there is one.
+    Spread,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum BindingKind {
@@ -204,6 +215,12 @@ pub enum BindingKind {
     },
     Spread {
         value: ExprIr,
+    },
+    /// The chosen `<option>`s of a `<select>`. Comes after the bindings of its content:
+    /// choosing needs the options.
+    Select {
+        value: ExprIr,
+        from: SelectFrom,
     },
     If {
         branches: Vec<IfBranchIr>,

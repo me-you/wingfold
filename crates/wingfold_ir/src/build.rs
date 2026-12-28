@@ -674,6 +674,7 @@ impl<'c, 'd> Lowerer<'c, 'd> {
         b.html.push('<');
         b.html.push_str(&el.name);
 
+        let own = b.bindings.len();
         let mut class_handled = false;
         let folded = fold_class_directives(&el.attrs);
         for a in folded.as_deref().unwrap_or(&el.attrs) {
@@ -788,6 +789,11 @@ impl<'c, 'd> Lowerer<'c, 'd> {
             }
         }
         b.html.push('>');
+        let select = if el.name == "select" {
+            split_select(&mut b.bindings, own)
+        } else {
+            vec![]
+        };
 
         if el.self_closing && !el.children.nodes.is_empty() {
             unreachable!("self-closing elements have no children");
@@ -827,10 +833,40 @@ impl<'c, 'd> Lowerer<'c, 'd> {
             self.emit_children(&el.children.nodes, path, b, locals);
             self.namespace = outer;
         }
+        b.bindings.extend(select);
         b.html.push_str("</");
         b.html.push_str(&el.name);
         b.html.push('>');
     }
+}
+
+/// Takes what chooses the options of a `<select>` out of its own bindings (from `own` on), to be
+/// put after those of its content.
+fn split_select(bindings: &mut Vec<BindingIr>, own: usize) -> Vec<BindingIr> {
+    let mut select = Vec::new();
+    for bind in bindings.split_off(own) {
+        let (value, from) = match &bind.kind {
+            BindingKind::Attr { name, value } if name == "value" => (value, SelectFrom::Value),
+            BindingKind::Bind { prop, target } if prop == "value" => (target, SelectFrom::Bind),
+            BindingKind::Spread { value } => (value, SelectFrom::Spread),
+            _ => {
+                bindings.push(bind);
+                continue;
+            }
+        };
+        select.push(BindingIr {
+            path: bind.path.clone(),
+            kind: BindingKind::Select {
+                value: value.clone(),
+                from,
+            },
+            span: bind.span,
+        });
+        if from == SelectFrom::Spread {
+            bindings.push(bind); // its other attributes
+        }
+    }
+    select
 }
 
 /// `class:done={t.done}` (and the shorthand `class:done`) folded into one

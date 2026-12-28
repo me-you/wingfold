@@ -113,6 +113,59 @@ export function spread(obj: Record<string, unknown> | null | undefined): string 
   return out;
 }
 
+/**
+ * The content of a `<select>` with `selected` on the options that have the value (an array: one of
+ * the values), as the client chooses them. `undefined`: as it is.
+ */
+export function select(html: string, v: unknown): string {
+  if (v === undefined) return html;
+  const many = Array.isArray(v);
+  const want = (many ? v : [v]).map(str);
+  let out = "";
+  let last = 0; // `html` up to here is in `out`
+  let found = false;
+  for (let i = html.indexOf("<"); i >= 0; i = html.indexOf("<", i)) {
+    if (html.startsWith("<!--", i)) {
+      i += 4;
+      continue;
+    }
+    const option = /^<option[ >]/.test(html.slice(i, i + 8));
+    while (i < html.length && html[i] !== " " && html[i] !== ">") i++;
+    let value: string | null = null;
+    while (html[i] === " ") {
+      const from = i++;
+      while (i < html.length && !" =>".includes(html[i]!)) i++;
+      const name = html.slice(from + 1, i);
+      let of = "";
+      if (html[i] === "=") {
+        const end = html.indexOf('"', i + 2);
+        if (end < 0) return html;
+        of = html.slice(i + 2, end);
+        i = end + 1;
+      }
+      if (!option) continue;
+      if (name === "value") value = of;
+      else if (name === "selected") {
+        out += html.slice(last, from);
+        last = i;
+      }
+    }
+    if (!option || (found && !many)) continue;
+    if (value === null) {
+      const end = html.indexOf("</option", i);
+      if (end < 0) return html;
+      // Without `value`, the text is the value.
+      value = html.slice(i + 1, end).replace(/<[^>]*>/g, "").replace(/[ \t\n\f\r]+/g, " ").replace(/^ | $/g, "");
+    }
+    if (want.includes(value.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"))) {
+      out += html.slice(last, i) + " selected";
+      last = i;
+      found = true;
+    }
+  }
+  return out + html.slice(last);
+}
+
 // Runes on the server: plain boxes. `derived` recomputes when any state
 // changed since it was last read (scripts may set state before the markup).
 

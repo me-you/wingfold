@@ -1,0 +1,35 @@
+<script lang="ts">
+  import Option from "./Option.wf"
+  type O = { v: string }
+  let options = $state<O[]>([{ v: "member" }, { v: "admin" }, { v: "guest" }])
+  let late = $state<O[]>([])
+  let show = $state(true)
+  let role = $state("admin")
+  let many = $state(["admin", "guest"])
+  let first = $state("other")
+  let second = $state("admin")
+  let rest = $derived({ value: role, name: "r" })
+  let none: { value?: string; name: string } = { name: "n" }
+</script>
+<button class="late" onclick={() => (late = [{ v: "member" }, { v: "admin" }])}>late</button>
+<button class="more" onclick={() => (options = [{ v: "new" }, { v: "guest" }, { v: "admin" }, { v: "member" }])}>more</button>
+<button class="less" onclick={() => (options = [{ v: "new" }])}>less</button>
+<button class="set" onclick={() => (role = "guest")}>set</button>
+<button class="swap" onclick={() => { first = "admin"; second = "guest" }}>swap</button>
+<button class="flip" onclick={() => (show = !show)}>flip</button>
+<p class="role">{role}</p>
+<p class="picked">{JSON.stringify(many)}</p>
+<select id="bind" bind:value={role}>{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</select>
+<select id="attr" value={role}>{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</select>
+<select id="quoted" value="{role}">{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</select>
+<select id="if" bind:value={role}>{#if show}{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}{/if}</select>
+<select id="group" bind:value={role}><optgroup label="x">{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</optgroup></select>
+<select id="text" bind:value={role}>{#each options as o (o.v)}<option>{o.v}</option>{/each}</select>
+<select id="child" bind:value={role}>{#each options as o (o.v)}<Option v={o.v} />{/each}</select>
+<select id="late" bind:value={role}>{#each late as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</select>
+<select id="written" bind:value={role}><option value="member">m</option><option value="admin">a</option><option value="guest">g</option></select>
+<select id="values" bind:value={role}><option value="member">m</option><option value={first}>1</option><option value={second}>2</option></select>
+<select id="spread" {...rest}>{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</select>
+<select id="unset" {...none}><option value="member">m</option><option value="admin" selected>a</option></select>
+<select id="multi" multiple bind:value={many}>{#each options as o (o.v)}<option value={o.v}>{o.v}</option>{/each}</select>
+{#each options as o (o.v)}<select class="row" value={o.v}>{#each options as x (x.v)}<option value={x.v}>{x.v}</option>{/each}</select>{/each}

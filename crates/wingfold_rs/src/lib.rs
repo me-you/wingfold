@@ -4479,6 +4479,9 @@ impl Gen<'_> {
         }
         self.pending.push('<');
         self.pending.push_str(&el.name);
+        // `value` of a <select>: `selected` on the options instead, once they are written.
+        let select = el.name == "select";
+        let mut chosen: Vec<(String, bool)> = Vec::new();
         let mut class_done = false;
         let folded = wingfold_ir::fold_class_directives(&el.attrs);
         for a in folded.as_deref().unwrap_or(&el.attrs) {
@@ -4513,6 +4516,10 @@ impl Gen<'_> {
                     let Some(v) = self.expr(&expr.code, expr.span) else {
                         continue;
                     };
+                    if select && name == "value" {
+                        chosen.push((v.code, false));
+                        continue;
+                    }
                     if name == "class" {
                         class_done = true;
                         if let Some(sc) = self.scope.clone() {
@@ -4544,6 +4551,10 @@ impl Gen<'_> {
                         }
                     }
                     code.push_str("__s }");
+                    if select && name == "value" {
+                        chosen.push((code, false));
+                        continue;
+                    }
                     self.line(&format!("r.attr({}, &{code});", str_lit(name)));
                 }
                 Attr::Spread { expr, span } => {
@@ -4555,6 +4566,9 @@ impl Gen<'_> {
                         Ok(fields) => {
                             for (name, f) in fields {
                                 if !matches!(f.ty, Ty::Snip(_)) {
+                                    if select && name == "value" {
+                                        chosen.push((f.code.clone(), true));
+                                    }
                                     self.line(&format!("r.attr({}, &{});", str_lit(&name), f.code));
                                 }
                             }
@@ -4584,7 +4598,17 @@ impl Gen<'_> {
             let _ = write!(self.pending, "</{}>", el.name);
             return;
         }
-        self.fragment(&el.children);
+        if chosen.is_empty() {
+            self.fragment(&el.children);
+        } else {
+            let start = self.cx.fresh();
+            self.line(&format!("let {start} = r.out.len();"));
+            self.fragment(&el.children);
+            // The last one wins.
+            for (v, spread) in chosen {
+                self.line(&format!("r.select({start}, &{v}, {spread});"));
+            }
+        }
         let _ = write!(self.pending, "</{}>", el.name);
     }
 

@@ -125,6 +125,8 @@ cd e2e && npm run bench                                 # 3 つの比較
 
 **クラスの付け外し**：`<li class="item" class:done={t.done} class:active>`（`class:active` は変数 `active` の省略形）。元のクラスと合わせて 1 つの `class` にまとめるので、サーバーレンダリング・ハイドレーション・どの出力先でも同じクラスになる（`examples/ClassToggle.wf`）
 
+**`<select>` の選択**：`<select>` に `bind:value={role}` か `value={role}` を書くと、その値の選択肢が選ばれる。選択肢が `{#each}`・`{#if}`・`<optgroup>`・部品のどれから来ても、あとから届いたり変わったりしても同じ。その値の選択肢がなければ何も選ばれず（空欄になる）、変数の値はそのまま残る。`multiple` を付けると値は配列になる：`<select multiple bind:value={tags}>` には `$state<string[]>([])` を渡す。ユーザーが選んだ値は必ず文字列で入る。サーバーレンダリングでは選ばれている選択肢に `selected` を書くので、JavaScript が動く前から正しく表示される
+
 **要素の参照（`bind:this`）**：`<input bind:this={input} />` で要素そのものを `$state` に入れる。描画したときに入り、`{#if}` などで要素が消えると `null` に戻る。`$effect` は描画のあとに動くので、そこで使う（フォーカス・大きさを測る・canvas に描く・外部ライブラリに渡す）。型チェックではタグの型（`<input>` なら `HTMLInputElement`）が変数の型に合うかを確かめる。コンポーネント（`<Card bind:this>`）には使えない（WF502）。サーバーレンダリングでは何もしない（`examples/Focus.wf`）
 
 ```ts

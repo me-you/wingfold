@@ -866,12 +866,45 @@ export function bind(el: Node, prop: string, s: Signal<any>): void {
     const v = get(s);
     if ((e as any)[prop] !== v && !typed.has(e)) (e as any)[prop] = isCheck ? !!v : str(v);
   });
-  const type = isCheck || e.tagName === "SELECT" ? "change" : "input";
-  e.addEventListener(type, () => {
+  e.addEventListener(isCheck ? "change" : "input", () => {
     const raw = (e as any)[prop];
     set(s, isNumber && !isCheck ? (raw === "" ? null : Number(raw)) : raw);
     flush();
   });
+}
+
+/**
+ * `value={fn()}` / `bind:value={to}` of a `<select>`: the option (`multiple`: an array, the options)
+ * chosen, now and whenever the options change. What the user chose is kept the same way.
+ * `undefined`: left as it is.
+ */
+export function select(el: Node, fn: () => unknown, to?: Signal<any>): void {
+  const e = el as HTMLSelectElement;
+  let want: unknown;
+  const put = () => {
+    if (want === undefined || typed.has(e)) return;
+    if (e.multiple) {
+      const values = (Array.isArray(want) ? want : [want]).map(str);
+      for (const o of e.options) {
+        const on = values.includes(o.value);
+        if (o.selected !== on) o.selected = on;
+      }
+    } else if (e.value !== str(want)) e.value = str(want);
+  };
+  effect(() => {
+    want = fn();
+    put();
+  });
+  e.addEventListener("change", () => {
+    want = e.multiple ? Array.from(e.selectedOptions, (o) => o.value) : e.value;
+    if (to) {
+      set(to, want);
+      flush();
+    }
+  });
+  const seen = new (document.defaultView as typeof window & typeof globalThis).MutationObserver(put);
+  seen.observe(e, { childList: true, subtree: true, characterData: true, attributeFilter: ["value"] });
+  onDestroy(() => seen.disconnect());
 }
 
 // ------------------------------------------------------------------ blocks
