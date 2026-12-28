@@ -128,6 +128,8 @@ They have to be the value of a variable: `return { n: $state(0) }` is an error (
 | `{#await p}pending{:then v}…{:catch e}…{/await}` | Promises |
 | `{#snippet row(x)}…{/snippet}`, `{@render row(1)}` | reusable fragments (at the top level of the file) |
 
+Inside `<svg>`, blocks, snippets and components work as elsewhere. A component or snippet for use in an `<svg>` needs an SVG tag outermost (`<path>`, `<g>`, …): put text, `<a>` or other components in a `<g>`.
+
 ---
 
 ## 3. Differences from Svelte

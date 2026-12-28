@@ -654,7 +654,8 @@ export function restore(saved: Node | null): void {
 
 // -------------------------------------------------------------------- DOM
 
-export function template(html: string): () => DocumentFragment {
+/** `within`: the element the nodes go into, if the parser has to know (their namespace is its). */
+export function template(html: string, within?: "svg" | "math"): () => DocumentFragment {
   let tpl: HTMLTemplateElement | null = null;
   // The template's nodes imported into the live document once; each use clones them there
   // (importing every time adopts each node from the template's inert document).
@@ -663,7 +664,8 @@ export function template(html: string): () => DocumentFragment {
   return () => {
     if (!tpl) {
       tpl = document.createElement("template");
-      tpl.innerHTML = html;
+      tpl.innerHTML = within ? `<${within}>${html}` : html;
+      if (within) tpl.content.firstChild!.replaceWith(...tpl.content.firstChild!.childNodes);
     }
     if (hydrating) {
       const map = new Map<Node, Node>();

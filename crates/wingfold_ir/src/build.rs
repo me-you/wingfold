@@ -6,6 +6,7 @@ use wingfold_syntax::*;
 
 use crate::expr::{analyze_expr_code, Refs};
 use crate::ir::*;
+use crate::namespace::{self, Namespace};
 use crate::script::{analyze_host, analyze_main, HostScript, MainScript, PendingSignal};
 
 pub struct BuildOutput {
@@ -101,6 +102,7 @@ pub fn build(source: &str, name: &str) -> BuildOutput {
         blocks: Vec::new(),
         snippets: Vec::new(),
         scope_class: scope_class.clone(),
+        namespace: None,
         diags: &mut diags,
     };
     let root = lowerer.lower_fragment(&doc.fragment, &[]);
@@ -323,6 +325,8 @@ struct Lowerer<'c, 'd> {
     blocks: Vec<BlockIr>,
     snippets: Vec<SnippetIr>,
     scope_class: Option<String>,
+    /// Of the elements being lowered. None where the file does not say (outside every element).
+    namespace: Option<Namespace>,
     diags: &'d mut Vec<Diagnostic>,
 }
 
@@ -392,11 +396,31 @@ struct BlockBuilder {
 }
 
 impl<'c, 'd> Lowerer<'c, 'd> {
+    /// A block that is drawn where it is written.
     fn lower_fragment(&mut self, frag: &Fragment, locals: &[String]) -> BlockId {
+        let namespace = self.namespace.or_else(|| namespace::of_tags(frag));
+        self.lower_fragment_in(namespace, frag, locals)
+    }
+
+    /// A block that is drawn elsewhere (a snippet, what a component is given): its tags know
+    /// better than the place it is written in.
+    fn lower_loose(&mut self, frag: &Fragment, locals: &[String]) -> BlockId {
+        let namespace = namespace::of_tags(frag).or(self.namespace);
+        self.lower_fragment_in(namespace, frag, locals)
+    }
+
+    fn lower_fragment_in(
+        &mut self,
+        namespace: Option<Namespace>,
+        frag: &Fragment,
+        locals: &[String],
+    ) -> BlockId {
+        let outer = std::mem::replace(&mut self.namespace, namespace);
         let id = self.blocks.len() as BlockId;
         self.blocks.push(BlockIr {
             id,
             html: String::new(),
+            namespace: namespace.unwrap_or_default(),
             locals: locals.to_vec(),
             bindings: Vec::new(),
         });
@@ -408,6 +432,7 @@ impl<'c, 'd> Lowerer<'c, 'd> {
         let block = &mut self.blocks[id as usize];
         block.html = b.html;
         block.bindings = b.bindings;
+        self.namespace = outer;
         id
     }
 
@@ -463,7 +488,7 @@ impl<'c, 'd> Lowerer<'c, 'd> {
                     let children = if significant(&el.children.nodes).is_empty() {
                         None
                     } else {
-                        Some(self.lower_fragment(&el.children, locals))
+                        Some(self.lower_loose(&el.children, locals))
                     };
                     b.bindings.push(BindingIr {
                         path: child_path(idx),
@@ -562,7 +587,7 @@ impl<'c, 'd> Lowerer<'c, 'd> {
                 Node::Snippet(s) => {
                     let mut inner = locals.to_vec();
                     inner.extend(pattern_names(&s.params));
-                    let block = self.lower_fragment(&s.body, &inner);
+                    let block = self.lower_loose(&s.body, &inner);
                     self.snippets.push(SnippetIr {
                         name: s.name.clone(),
                         params: s.params.clone(),
@@ -797,7 +822,10 @@ impl<'c, 'd> Lowerer<'c, 'd> {
                 span: *span,
             });
         } else {
+            let inside = namespace::inside(el, self.namespace);
+            let outer = self.namespace.replace(inside);
             self.emit_children(&el.children.nodes, path, b, locals);
+            self.namespace = outer;
         }
         b.html.push_str("</");
         b.html.push_str(&el.name);

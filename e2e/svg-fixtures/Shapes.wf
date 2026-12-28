@@ -1,0 +1,43 @@
+<script lang="ts">
+  import Child from "./Child.wf"
+  import Wrap from "./Wrap.wf"
+  let on = $state(true)
+  let d = $state("M9 3v18")
+  let box = $state("0 0 9 9")
+  let xs = $state([{ id: 1, r: 2 }, { id: 2, r: 3 }])
+  let ready = Promise.resolve(1)
+  function flip() {
+    on = !on
+  }
+  function change() {
+    d = "M1 1h9"
+    box = "0 0 5 5"
+    xs = [...xs, { id: 3, r: 4 }]
+  }
+</script>
+
+{#snippet dot(r: number)}<circle class="snippet" r={r} />{/snippet}
+
+<button class="flip" onclick={() => flip()}>flip</button>
+<button class="change" onclick={() => change()}>change</button>
+<svg viewBox="0 0 24 24" stroke="currentColor">
+  <path class="direct" d="M0 0" />
+  {#if on}
+    <path class="if" d={d} />
+    <linearGradient class="case" gradientUnits="userSpaceOnUse"></linearGradient>
+    <symbol class="box" viewBox={box}></symbol>
+    <image class="image" href="data:," />
+    {#if d}<g class="nested"><path class="in-g" d="M2 2" /></g>{/if}
+  {:else}
+    <rect class="else" width="5" height="5" />
+  {/if}
+  {#each xs as x (x.id)}<circle class="each" r={x.r} />{/each}
+  {#await ready}<line class="pending" />{:then v}<line class="then" x1={v} />{/await}
+  <foreignObject>{#if on}<div class="foreign">html</div>{/if}</foreignObject>
+  <Child />
+  <Wrap><ellipse class="children" /></Wrap>
+  {@render dot(4)}
+</svg>
+{#if on}<svg><path class="whole" /></svg>{/if}
+<math>{#if on}<mi class="math">x</mi>{/if}</math>
+{#if on}<p class="html">html</p>{/if}

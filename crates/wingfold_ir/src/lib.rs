@@ -10,8 +10,10 @@ pub use build::fold_class_directives;
 pub mod expr;
 pub mod ir;
 pub mod names;
+mod namespace;
 pub mod outputs;
 pub mod script;
 
 pub use build::{build, collapse_ws, pattern_names, significant, BuildOutput};
 pub use ir::*;
+pub use namespace::Namespace;

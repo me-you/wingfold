@@ -10,6 +10,9 @@ project follows [Semantic Versioning](https://semver.org/).
 
 - Going to a page that imports more than 25 modules downloads them ahead again. `routes.js` had their names
   without the hashes, so each of those requests was a 404 (the page still loaded, later).
+- The shapes in an `{#if}`, `{#each}`, `{#await}`, snippet or component inside an `<svg>` are drawn. They were
+  made as HTML elements, which show nothing, and a server-rendered page with them was rendered again. The same
+  for `<math>`.
 
 ## [0.2.0] - 2026-12-27
 

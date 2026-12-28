@@ -1,0 +1,6 @@
+<script lang="ts">
+  let n = $state<i32>(1)
+  let rows = $state<{ id: i32; r: f64 }[]>([{ id: 1, r: 2 }, { id: 2, r: 3 }])
+</script>
+<button onclick={() => (n += 1)}>{n}</button>
+<svg>{#if n > 0}<path class="if" stroke-width={n} />{/if}{#each rows as x (x.id)}<circle class="each" r={x.r} />{/each}</svg>

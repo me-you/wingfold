@@ -863,9 +863,14 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
     for b in &ir.template.blocks {
         let _ = writeln!(
             module,
-            "const $t{} = $.template({});",
+            "const $t{} = $.template({}{});",
             b.id,
-            serde_json::to_string(&b.html).unwrap()
+            serde_json::to_string(&b.html).unwrap(),
+            match b.namespace {
+                Namespace::Html => "",
+                Namespace::Svg => r#", "svg""#,
+                Namespace::MathMl => r#", "math""#,
+            }
         );
     }
 

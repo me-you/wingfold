@@ -1589,6 +1589,10 @@ fn owned_block(
             text_slot: *text_slot,
         })
         .collect();
+    // ByteMod's templates make SVG elements only inside an `<svg>` of their own.
+    if b.namespace != Namespace::Html {
+        return None;
+    }
     let t = tpl::build(&b.html, &ts, strings)?;
     let mut out = OwnedBlock {
         tpl,

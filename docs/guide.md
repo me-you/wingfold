@@ -149,6 +149,8 @@ const theme = $context.get<{ name: string }>("theme")   // in a child or grandch
 - `$effect` does not run in server rendering (the browser runs it after hydration). `$context` reaches components the same way in server rendering
 - In WASM and static JS components too, values read or written inside `$effect` are emitted so that JS can reach them
 
+**SVG**: blocks, snippets and components work inside `<svg>` (and `<math>`) too. A component or snippet does not know where it is used, so its outermost tags decide: `<path>`, `<g>`, `<circle>` and so on make SVG elements. If they are only text, other components or tags HTML has too (`<a>`, `<title>`, `<style>`), put them in a `<g>`.
+
 `{#await value}…{:then v}…{:catch e}…{/await}`: until the Promise settles, the first part is shown; then `{:then}` (the value) or `{:catch}` (the error). A value that is not a Promise goes to `{:then}` at once. With `{#await value then v}…{/await}`, nothing is shown while waiting.
 
 - When the value changes to another Promise, the earlier Promise's result is ignored (even if it settles late)

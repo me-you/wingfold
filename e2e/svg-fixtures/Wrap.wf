@@ -1,0 +1,5 @@
+<script lang="ts">
+  import type { Snippet } from "@wingfold/runtime"
+  let { children }: { children?: Snippet } = $props()
+</script>
+<g>{@render children?.()}</g>

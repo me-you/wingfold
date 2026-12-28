@@ -4,6 +4,7 @@
 //! backends all read the same structure, so placement mistakes change only
 //! speed, never behaviour.
 
+use crate::namespace::Namespace;
 use serde::Serialize;
 use wingfold_syntax::Span;
 
@@ -142,6 +143,8 @@ pub struct TemplateIr {
 pub struct BlockIr {
     pub id: BlockId,
     pub html: String,
+    /// Of the elements at the top of `html`.
+    pub namespace: Namespace,
     /// Names introduced by the enclosing `{#each}` or snippet parameters.
     pub locals: Vec<String>,
     pub bindings: Vec<BindingIr>,
