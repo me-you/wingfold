@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -104,10 +104,10 @@ test(`npm packages (${platform}): install, wingfold create, check, build, start`
   }
 });
 
-test("a Vite project with the packages: vite build, and the types of @wingfold/vite", { timeout: 900_000 }, () => {
+test("a Vite project with the packages: vite build, the types of @wingfold/vite, wingfold test", { timeout: 900_000 }, () => {
   const out = mkdtempSync(join(tmpdir(), "wf-npm-"));
   execFileSync(process.execPath, [join(root, "scripts/npm-pack.mjs"), "--bin", `${platform}=${releaseBinary()}`, "--out", out], { stdio: "pipe" });
-  const tgz = readdirSync(out).filter((f) => /^wingfold-(compiler|runtime|vite)-/.test(f)).map((f) => join(out, f));
+  const tgz = readdirSync(out).filter((f) => /^wingfold-(cli|compiler|runtime|vite)-/.test(f)).map((f) => join(out, f));
   const app = join(mkdtempSync(join(tmpdir(), "wf-vite-")), "app");
   cpSync(join(root, "e2e/vite-fixtures/app"), app, { recursive: true });
   writeFileSync(join(app, "vite.config.ts"), readFileSync(join(app, "vite.config.js"), "utf8"));
@@ -118,12 +118,24 @@ test("a Vite project with the packages: vite build, and the types of @wingfold/v
     assert.equal(r.status, 0, `${cmd} ${a.join(" ")}\n${r.stdout}${r.stderr}`);
     return r.stdout;
   };
-  run("npm", "install", "-D", ...tgz, "vite@8", "typescript@5.9", "--no-audit", "--no-fund", "--loglevel=error");
+  run("npm", "install", "-D", ...tgz, "vite@8", "typescript@5.9", "jsdom@31", "--no-audit", "--no-fund", "--loglevel=error");
   run("npx", "vite", "build");
   const js = readdirSync(join(app, "dist/assets")).filter((f) => f.endsWith(".js")).map((f) => readFileSync(join(app, "dist/assets", f), "utf8")).join("");
   assert.match(js, /Hanako/);
   assert.doesNotMatch(js, /setRoute|__wf_devtools/);
   run("npx", "tsc", "-p", ".");
+  // The runtime as published (JavaScript), one copy for the component and `render`.
+  mkdirSync(join(app, "tests"));
+  writeFileSync(join(app, "src/Clicks.wf"), `<script lang="ts">\n  let n = $state(0)\n</script>\n<button onclick={() => n++}>{n}</button>\n`);
+  writeFileSync(join(app, "tests/clicks.test.ts"), `import { test } from "node:test";
+import assert from "node:assert/strict";
+import { render } from "@wingfold/runtime/testing";
+import Clicks from "../src/Clicks.wf";
+test("a click", async () => { const c = await render(Clicks); await c.click("button"); assert.equal(c.text, "1"); });
+`);
+  const t = spawnSync("npx", ["wingfold", "test"], { cwd: app, encoding: "utf8", env: testEnv });
+  assert.equal(t.status, 0, t.stdout + t.stderr);
+  assert.match(t.stdout, /^ℹ pass 1$/m);
 });
 
 // The same packages with pnpm and Bun: the app's devDependencies point at the

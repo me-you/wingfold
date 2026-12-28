@@ -5,11 +5,13 @@
 // jsdom and builds the app again each time; its `--test-isolation=none` loads all files first,
 // so a `beforeEach` of one runs for the tests of the others and they share the app's modules.
 import { AsyncLocalStorage } from "node:async_hooks";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
-import { isAbsolute, relative, sep } from "node:path";
+import { basename, isAbsolute, relative, sep } from "node:path";
 import { after, describe, mock, run } from "node:test";
 import * as reporters from "node:test/reporters";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** How long a process may take to end after its last test (an open connection keeps it alive). */
 const PATIENCE = 3000;
@@ -63,15 +65,18 @@ async function* withTests(events) {
 }
 
 /** A process of tests: the files, one after another. `whole`: those whose tests are all of the side asked for. */
-export async function shard(files, { cwd, app, out, whole }) {
+export async function shard(files, { cwd, app, out, whole, compiled }) {
   if (process.env.WF_TEST_NAME || process.env.WF_TEST_SIDE) onlySome(process.env.WF_TEST_NAME, process.env.WF_TEST_SIDE);
+  sources(cwd, compiled);
   let n = 0;
   for (const file of files) {
     // @wingfold/kit/test reads this: the build to use, the number that makes the app's modules
     // this file's own, and where to say what to put away after it.
     const state = (globalThis.__wf_test = { app, out, file: ++n, cleanups: [], whole: whole.includes(file) });
     const env = { ...process.env };
+    const { fetch } = globalThis;
     const reset = async () => {
+      globalThis.fetch = fetch; // (@wingfold/kit/test puts its own there again)
       for (const f of state.cleanups.reverse()) await f();
       mock.reset();
       if (process.cwd() !== cwd) process.chdir(cwd);
@@ -81,7 +86,7 @@ export async function shard(files, { cwd, app, out, whole }) {
     await new Promise((done) => {
       describe(label(cwd, file), async () => {
         try {
-          await import(pathToFileURL(file).href);
+          await import(`${pathToFileURL(file).href}?f=${state.file}`);
         } catch (e) {
           // (Its hooks do not run.) The error is the file's failure.
           await reset();
@@ -104,6 +109,67 @@ export async function shard(files, { cwd, app, out, whole }) {
     console.error(`the tests are done, but something keeps the process open (${open}): close connections, servers and timers in after()`);
     process.exit();
   }, PATIENCE).unref();
+}
+
+/** What a bundler makes of a file that is not code: its address. */
+const ASSET = /\.(svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|mp[34]|webm|ogg|wav|pdf|txt|md)$/i;
+const STYLE = /\.(css|scss|sass|less|styl|pcss)$/i;
+
+/**
+ * How test files import the project's sources: components (`.wf`, `.wf.ts`) are compiled, styles are
+ * empty, assets are their address, and an extension may be left out as with a bundler.
+ *
+ * Each test file (`?f=<n>`) gets its own copy of the project's modules and of the runtime; npm packages
+ * are loaded once.
+ */
+function sources(cwd, compiled) {
+  const project = pathToFileURL(cwd).href + "/";
+  /** Where @wingfold/runtime is (outside the project when it is linked). */
+  let runtime = null;
+  const mine = (url) => (url.startsWith(project) && !url.includes("/node_modules/")) || (runtime !== null && url.startsWith(runtime));
+  const find = (specifier, context, next) => {
+    try {
+      return next(specifier, context);
+    } catch (e) {
+      const from = context.parentURL ?? "";
+      if (!/^\.\.?(\/|$)/.test(specifier) || !mine(from) || !["ERR_MODULE_NOT_FOUND", "ERR_UNSUPPORTED_DIR_IMPORT"].includes(e.code)) throw e;
+      const base = new URL(specifier, from).href.replace(/\/$/, "");
+      const tries = [".ts", ".js", ".mjs", ".wf.ts", ".wf", "/index.ts", "/index.js"].map((x) => base + x);
+      const url = tries.find((u) => existsSync(fileURLToPath(u)));
+      if (!url) throw e;
+      return next(url, context);
+    }
+  };
+  nodeModule.registerHooks({
+    resolve(specifier, context, next) {
+      const file = /\?f=\d+$/.exec(context.parentURL ?? "")?.[0];
+      const found = find(specifier, context, next);
+      if (!file || found.url.includes("?")) return found;
+      if (specifier === "@wingfold/runtime" || specifier.startsWith("@wingfold/runtime/")) runtime ??= new URL("./", found.url).href;
+      return mine(found.url) ? { ...found, url: found.url + file } : found;
+    },
+    load(url, context, next) {
+      if (!url.startsWith("file:")) return next(url, context);
+      const path = url.replace(/[?#].*$/, "");
+      const js = (source) => ({ format: "module", source, shortCircuit: true });
+      if (/\.wf(\.ts)?$/.test(path)) return js(component(fileURLToPath(path), compiled));
+      if (STYLE.test(path)) return js("export default {};");
+      if (ASSET.test(path)) return js(`export default ${JSON.stringify("/" + basename(fileURLToPath(path)))};`);
+      return next(url, context);
+    },
+  });
+}
+
+/** A component as JavaScript: compiled before the tests, or now (a package's, a Kit app's own). */
+function component(file, compiled) {
+  let made = compiled[file];
+  if (!made) {
+    const r = spawnSync(process.env.WF_BINARY ?? "wingfold", ["test", "--compile", file], { encoding: "utf8", maxBuffer: 1 << 28 });
+    if (r.error) throw r.error;
+    made = compiled[file] = r.status === 0 ? { code: r.stdout } : { error: r.stderr };
+  }
+  if (made.error) throw new Error(made.error.trim());
+  return made.code ?? readFileSync(made.file, "utf8");
 }
 
 function label(cwd, file) {

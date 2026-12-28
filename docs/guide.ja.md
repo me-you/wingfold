@@ -323,6 +323,52 @@ export default defineConfig({ plugins: [wingfold()] });
 
 コンパイラは [`@wingfold/compiler`](https://github.com/me-you/wingfold/tree/main/packages/compiler)。WebAssembly のモジュール（3.9 MB、圧縮して 1.1 MB）なので、環境ごとに入れ分けるものはない。
 
+## テスト（`wingfold test`）
+
+テストは Node に付いている `node:test` で書く。テストのファイルからコンポーネントをそのまま import し、`render` でページ（jsdom：`npm i -D jsdom`）に描画する。
+
+```ts
+// tests/counter.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { render } from "@wingfold/runtime/testing";
+import Counter from "../src/Counter.wf";
+
+test("クリックで 1 増える", async () => {
+  const c = await render(Counter, { start: 1 });
+  await c.click("button");            // type・fire・find・findAll・text・html・tick・destroy
+  assert.equal(c.text, "Clicks: 2");
+});
+```
+
+- コンポーネント・`.wf.ts`・TypeScript は、前もってビルドしなくてよい。スタイルのファイルは空、アセット（`logo.svg`）はそのアドレスになり、import の拡張子は省ける。Vite の設定の別名やプラグインは効かないので、それを使うプロジェクトは Vitest と `@wingfold/vite` でテストする（`render` は同じように使える）
+- コンポーネントの `fetch` に答えるには、テストの中で `globalThis.fetch` を差し替える。ファイルが終わると元に戻る
+- Kit のアプリのリクエスト・ページ・アクションは `testApp()` で試す（Kit の章の「テスト」）。`app.render` が、そのビルドのコンポーネントを描画する
+
+```sh
+wingfold test                       # プロジェクトの *.test.ts / .mts / .js / .mjs すべて
+wingfold test tests/users.test.ts   # ファイルかフォルダ
+wingfold test --frontend            # 部品を描画するテストだけ
+wingfold test --backend             # それ以外だけ：リクエスト、ページ、load、アクション、コマンド
+wingfold test --name "sign in"      # テスト名で絞る。--name "/^sign/i" も可
+```
+
+コンポーネントのコンパイル（Kit のアプリではビルド）は 1 回だけで、ファイルごとにプロセスを作る代わりに、少ないプロセスで 1 ファイルずつ順に動かす。それでも、どのファイルもまっさらな状態から始まる。
+
+| ファイルごとに元に戻すもの | 方法 |
+|---|---|
+| プロジェクトとアプリのモジュール（ストア、変数、DB の接続） | ファイルごとに読み直す |
+| `document`・`window`・`localStorage` | 描画するファイルごとに新しいページ |
+| ファイルの一番上の `before`・`beforeEach` など | そのファイルのテストだけに効く |
+| `process.env`・現在のフォルダ・`node:test` のモック | ファイルの前の状態に戻す |
+
+自分で `globalThis` に置いたものと、npm パッケージの中の状態は残る。困るファイルは、先頭のコメント `// @wingfold-test isolate` で別のプロセスにできる。
+
+- `--frontend` は `render(…)` を呼ぶテスト、`--backend` はそれ以外のテストを動かす。1 つのファイルに両方があっても、テストごとに分かれる。2 つを合わせると全テストがちょうど 1 回ずつ動くので、CI で 2 つのジョブに分けられる。補助の関数を通して描画するテストは、テストの中に `render(…)` がないのでバックエンドになる。その場合はファイルの先頭に `// @wingfold-test frontend`（または `backend`）と書くと、ファイル全体の扱いが決まる
+- `--isolate`：全ファイルを別々のプロセスで。`--workers <n>`：同時に動かす数（既定はファイル数とコア数から。`TEST_DATABASE_URL` があるときは、同じ DB を使うので 1）。`--app <dir>`：アプリのフォルダ（`app`）。`--reporter <名前>`：`node:test` のレポーター（`spec`・`dot`・`tap`・`junit`）かパッケージ
+- 終了コード：0 = 全部成功、1 = 失敗したテストがある、2 = 動かせなかった（ビルドのエラー、テストのファイルがない、`--name` に合うテストがない）
+- Node.js 22.18 以上が要る。Bun では `bun test` を使う
+
 ## Kit（サーバーレンダリング・ルーター・API）
 
 `wingfold kit build app --out dist` で、ルートのフォルダからサーバーとクライアントの両方を作る。SvelteKit と同じファイルの置き方：
@@ -864,34 +910,6 @@ server-timing: hooks;dur=0.49, middleware-1;dur=0.41, load-layout-1;dur=0.01, lo
 ### テスト（`@wingfold/kit/test`）
 
 アプリを**本番と同じビルドのまま、テストのプロセスの中で**呼ぶ。サーバーもポートも使わないので速く、並べて走らせても衝突しない。テストは `node:test` で書き、**`wingfold test`** で動かす（`wingfold create` の雛形は `npm test` = `wingfold test` と `tests/app.test.ts` 入り）。`node --test`・Vitest・Bun のテストでも使える。
-
-#### `wingfold test`
-
-```sh
-wingfold test                       # プロジェクトの *.test.ts / .mts / .js / .mjs すべて
-wingfold test tests/users.test.ts   # ファイルかフォルダ
-wingfold test --frontend            # 部品を描画するテストだけ
-wingfold test --backend             # それ以外だけ：リクエスト、ページ、load、アクション、コマンド
-wingfold test --name "sign in"      # テスト名で絞る。--name "/^sign/i" も可
-```
-
-アプリのビルドは 1 回だけで、ファイルごとにビルドとプロセスを作る代わりに、少ないプロセスで 1 ファイルずつ順に動かす。それでも、どのファイルもまっさらな状態から始まる。
-
-| ファイルごとに元に戻すもの | 方法 |
-|---|---|
-| アプリのモジュール（DB の接続、変数） | ファイルごとに読み直す |
-| `document`・`window`・`localStorage` | 描画するファイルごとに新しいページ |
-| ファイルの一番上の `before`・`beforeEach` など | そのファイルのテストだけに効く |
-| `process.env`・現在のフォルダ・`node:test` のモック | ファイルの前の状態に戻す |
-
-自分で `globalThis` に置いたものと、npm パッケージの中の状態は残る。困るファイルは、先頭のコメント `// @wingfold-test isolate` で別のプロセスにできる。
-
-- `--frontend` は `render(…)` を呼ぶテスト、`--backend` はそれ以外のテストを動かす。1 つのファイルに両方があっても、テストごとに分かれる。2 つを合わせると全テストがちょうど 1 回ずつ動くので、CI で 2 つのジョブに分けられる。補助の関数を通して描画するテストは、テストの中に `render(…)` がないのでバックエンドになる。その場合はファイルの先頭に `// @wingfold-test frontend`（または `backend`）と書くと、ファイル全体の扱いが決まる
-- `--isolate`：全ファイルを別々のプロセスで。`--workers <n>`：同時に動かす数（既定はファイル数とコア数から。`TEST_DATABASE_URL` があるときは、同じ DB を使うので 1）。`--app <dir>`：アプリのフォルダ（`app`）。`--reporter <名前>`：`node:test` のレポーター（`spec`・`dot`・`tap`・`junit`）かパッケージ
-- 終了コード：0 = 全部成功、1 = 失敗したテストがある、2 = 動かせなかった（ビルドのエラー、テストのファイルがない、`--name` に合うテストがない）
-- Node.js 22.18 以上が要る。Bun では `bun test` を使う
-
-#### `testApp()`
 
 ```ts
 import { testApp } from "@wingfold/kit/test";

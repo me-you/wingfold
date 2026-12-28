@@ -559,6 +559,15 @@ test("a component", async () => {
 });
 ```
 
+Without Kit, a test file imports the component itself (`wingfold test` compiles it):
+
+```ts
+import { render } from "@wingfold/runtime/testing";
+import Counter from "../src/Counter.wf";
+
+const c = await render(Counter, { start: 1 }); // the same handle as app.render
+```
+
 ---
 
 ## 9. Common mistakes

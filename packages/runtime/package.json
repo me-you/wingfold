@@ -19,6 +19,8 @@
     "./table": "./src/table.ts",
     "./spa": "./src/spa.ts",
     "./spa/testing": "./src/spa-testing.ts",
+    "./testing": "./src/testing.ts",
+    "./testing/dom": "./src/testing-dom.ts",
     "./dev": "./src/dev.ts",
     "./hot": "./src/hot.ts"
   },

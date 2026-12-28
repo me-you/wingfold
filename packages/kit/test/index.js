@@ -16,6 +16,7 @@ import * as nodeModule from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { threadId } from "node:worker_threads";
+import { ensureDom, show } from "@wingfold/runtime/testing/dom";
 
 const builds = new Map();
 /**
@@ -162,32 +163,6 @@ async function build(cwd, app, out) {
   const r = spawnSync(wf, ["kit", "build", app, "--out", out, "--no-hash", "--no-minify", "--no-compress"], { cwd, encoding: "utf8" });
   if (r.error) throw new Error(`cannot run Wingfold (${wf}): ${r.error.message}. Install @wingfold/cli, or give its path in WF_BINARY`);
   if (r.status !== 0) throw new Error(`wingfold kit build ${app} failed\n${r.stderr}`);
-}
-
-/** A DOM for render(): the one already there (jsdom / happy-dom set up by the test), or jsdom. */
-async function ensureDom(cwd) {
-  if (globalThis.document) return;
-  let JSDOM;
-  try {
-    ({ JSDOM } = await import(pathToFileURL(createRequire(join(cwd, "package.json")).resolve("jsdom")).href));
-  } catch {
-    throw new Error("render() needs a browser DOM: npm i -D jsdom (or set up globalThis.document with happy-dom or similar before the tests)");
-  }
-  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", { url: "http://localhost/", pretendToBeVisual: true });
-  const w = dom.window;
-  const set = ["window", "document"];
-  globalThis.window = w;
-  globalThis.document = w.document;
-  for (const k of ["Node", "Element", "HTMLElement", "SVGElement", "Text", "Comment", "DocumentFragment", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "InputEvent", "FocusEvent", "SubmitEvent", "FormData", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "location", "history", "localStorage", "sessionStorage"]) {
-    if (k in globalThis || !(k in w)) continue;
-    globalThis[k] = typeof w[k] === "function" && /^[a-z]/.test(k) ? w[k].bind(w) : w[k];
-    set.push(k);
-  }
-  // The next test file gets a page of its own.
-  shared()?.cleanups.push(() => {
-    for (const k of set) delete globalThis[k];
-    w.close();
-  });
 }
 
 const BASE = "http://localhost";
@@ -366,48 +341,7 @@ export async function testApp(options = {}) {
       if (!existsSync(file)) throw new Error(`no build of ${src} (${file}; components outside app/ are not built)`);
       const $ = await load(out, "client/_wf/runtime/index.js");
       const Component = (await running.run(t, () => load(file))).default;
-      const container = opts.target ?? document.body.appendChild(document.createElement("div"));
-      const mounted = running.run(t, () => $.mount(Component, container, props));
-      const el = (s) => {
-        const e = typeof s === "string" ? container.querySelector(s) : s;
-        if (!e) throw new Error(`${s} not found: ${container.innerHTML}`);
-        return e;
-      };
-      const send = (e, event) => running.run(t, () => e.dispatchEvent(event));
-      const settle = () => new Promise((r) => setTimeout(r, 0));
-      await settle();
-      return {
-        container,
-        get html() {
-          return container.innerHTML.replace(/<!--[^]*?-->/g, "");
-        },
-        get text() {
-          return container.textContent;
-        },
-        find: (s) => container.querySelector(s),
-        findAll: (s) => [...container.querySelectorAll(s)],
-        async click(s) {
-          send(el(s), new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-          await settle();
-        },
-        async type(s, value) {
-          const e = el(s);
-          e.value = value;
-          send(e, new window.Event("input", { bubbles: true }));
-          send(e, new window.Event("change", { bubbles: true }));
-          await settle();
-        },
-        async fire(s, event) {
-          send(el(s), typeof event === "string" ? new window.Event(event, { bubbles: true }) : event);
-          await settle();
-        },
-        /** Lets effects, {#await} and pending fetches run. */
-        tick: (ms = 0) => new Promise((r) => setTimeout(r, ms)),
-        destroy() {
-          running.run(t, () => mounted.destroy());
-          if (!opts.target) container.remove();
-        },
-      };
+      return show((el) => $.mount(Component, el, props), opts.target, (fn) => running.run(t, fn));
     },
   };
   latest = t;

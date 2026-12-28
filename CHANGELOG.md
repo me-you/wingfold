@@ -8,9 +8,12 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- `wingfold test` runs the tests of an app: it builds the app once and shares processes between the test files, and still
-  gives each file its own copy of the app's modules, page and environment. `npm test` of new apps uses it. Tests written for
-  `node --test` run as they are. `--frontend` and `--backend` run one side only, `--name` the tests of a name.
+- `wingfold test` runs the tests of a project, with or without Kit. Test files import `.wf` components as they are and
+  share processes, and still each file has its own copy of the project's modules, page and environment. Tests written for
+  `node --test` run as they are. `--frontend` and `--backend` run one side only, `--name` the tests of a name. `npm test`
+  of new apps uses it.
+- `@wingfold/runtime/testing`: `render(Component, props)` mounts a component in a test, to click, type and read. It works in
+  `wingfold test` and, with `@wingfold/vite`, in Vitest.
 
 ### Changed
 

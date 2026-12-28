@@ -85,7 +85,7 @@ export default function wingfold(options = {}) {
         // One copy of the runtime (its state is the app's), served as it is: a pre-bundled copy would be a second one.
         resolve: { dedupe: [RUNTIME] },
         optimizeDeps: {
-          exclude: [RUNTIME, `${RUNTIME}/spa`, `${RUNTIME}/spa/testing`, `${RUNTIME}/hot`, `${RUNTIME}/dev`, `${RUNTIME}/engine`, `${RUNTIME}/engine-worker`, `${RUNTIME}/heavy`],
+          exclude: [RUNTIME, `${RUNTIME}/spa`, `${RUNTIME}/spa/testing`, `${RUNTIME}/testing`, `${RUNTIME}/hot`, `${RUNTIME}/dev`, `${RUNTIME}/engine`, `${RUNTIME}/engine-worker`, `${RUNTIME}/heavy`],
           // Vite's search for the app's npm packages also reads components.
           extensions: [".wf"],
           rolldownOptions: {
