@@ -1,4 +1,6 @@
 target
+node_modules
+.wf
 .env
 # Written by the build (build.rs)
 app/$api.ts

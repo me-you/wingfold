@@ -9,7 +9,7 @@
 // Plain JS (Node does not strip types inside node_modules); types in index.d.ts.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import * as nodeModule from "node:module";
@@ -143,7 +143,7 @@ export async function resolve(s, ctx, next) {
     throw new Error("@wingfold/kit/test needs Node.js 20.6 or later");
   }
   // WebAssembly components fetch their .wasm next to their module: a file: URL here.
-  const original = globalThis.fetch;
+  const original = (installHooks.original = globalThis.fetch);
   globalThis.fetch = (input, init) => {
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
     // A component's request to its own app ("/api/…", or http://localhost/… in jsdom): the app in this process.
@@ -163,6 +163,60 @@ async function build(cwd, app, out) {
   const r = spawnSync(wf, ["kit", "build", app, "--out", out, "--no-hash", "--no-minify", "--no-compress"], { cwd, encoding: "utf8" });
   if (r.error) throw new Error(`cannot run Wingfold (${wf}): ${r.error.message}. Install @wingfold/cli, or give its path in WF_BINARY`);
   if (r.status !== 0) throw new Error(`wingfold kit build ${app} failed\n${r.stderr}`);
+}
+
+/** A project with a Rust server (`wingfold create --rust`): its routes are in the program Cargo builds. */
+function isRust(cwd) {
+  const file = join(cwd, "build.rs");
+  return existsSync(file) && readFileSync(file, "utf8").includes("wingfold_build");
+}
+
+/** The program of a Rust server, built (`wingfold test` has done it). */
+function cargoBuild(cwd) {
+  const r = spawnSync("cargo", ["build", "--message-format=json-render-diagnostics"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
+  if (r.error) throw new Error(`cannot run cargo: ${r.error.message}`);
+  if (r.status !== 0) throw new Error("cargo build failed");
+  for (const line of r.stdout.split("\n").reverse()) {
+    if (!line.startsWith("{")) continue;
+    const m = JSON.parse(line);
+    if (m.executable && real(dirname(m.manifest_path)) === cwd) return m.executable;
+  }
+  throw new Error("cargo build made no program");
+}
+
+/** Starts it on a free port, with the environment as it is now; gives its address. */
+function startServer(cwd) {
+  const child = spawn(shared()?.server ?? cargoBuild(cwd), { cwd, env: { ...process.env, PORT: "0", WF_RUNTIME: "" }, stdio: ["ignore", "pipe", "inherit"] });
+  const stop = () => child.kill();
+  process.once("exit", stop);
+  shared()?.cleanups.push(() => {
+    process.off("exit", stop);
+    stop();
+  });
+  return new Promise((ok, fail) => {
+    let text = "";
+    child.on("error", fail);
+    child.on("exit", (code) => fail(new Error(`the server stopped as it started (exit code ${code})\n${text}`)));
+    child.stdout.on("data", (d) => {
+      text += d;
+      const port = /http:\/\/localhost:(\d+)/.exec(text)?.[1];
+      if (!port) return;
+      // It does not keep the tests' process open.
+      child.unref();
+      child.stdout.unref?.();
+      ok(`http://127.0.0.1:${port}`);
+    });
+  });
+}
+
+/** A request to the server at `base`, as if it were the site itself. */
+async function send(base, req) {
+  const url = new URL(req.url);
+  const headers = new Headers(req.headers);
+  headers.delete("host");
+  if (headers.get("origin") === url.origin) headers.set("origin", base);
+  const body = ["GET", "HEAD"].includes(req.method) ? undefined : await req.arrayBuffer();
+  return installHooks.original(base + url.pathname + url.search, { method: req.method, headers, body, redirect: "manual", signal: req.signal });
 }
 
 const BASE = "http://localhost";
@@ -234,7 +288,7 @@ export async function testApp(options = {}) {
   const app = options.app ?? "app";
   const appDir = real(resolve(cwd, app));
   // `wingfold test` has built its app, unless this one is asked for in another way.
-  const made = shared()?.app === appDir && options.out === undefined && options.build === undefined;
+  const made = Boolean(shared()?.out) && shared().app === appDir && options.out === undefined && options.build === undefined;
   const out = made ? shared().out : real(resolve(cwd, options.out ?? (options.build === false ? ".wf/test" : ownFolder(cwd, appDir))));
   const key = `${cwd}\0${appDir}\0${out}\0${own()}`;
   const other = appOf.get(out);
@@ -280,11 +334,16 @@ export async function testApp(options = {}) {
   }
   const { handler, FetchCtx } = ready;
   const jar = new Jar();
+  const rust = isRust(cwd);
+  const noRust = (what) => {
+    if (rust) throw new Error(`${what} of a Rust server: test it with cargo test (wingfold_server::test::TestApp)`);
+  };
 
   const t = {
     out,
     async fetch(input, init) {
-      const res = await running.run(t, () => handler.fetch(toRequest(input, init, jar)));
+      const req = toRequest(input, init, jar);
+      const res = rust ? await send(await (ready.server ??= startServer(cwd)), req) : await running.run(t, () => handler.fetch(req));
       jar.take(res);
       return res;
     },
@@ -321,6 +380,7 @@ export async function testApp(options = {}) {
     },
     /** A command of app/commands, with its arguments as an object (checked as on the command line); gives what it returns. */
     async run(name, args = {}, o = {}) {
+      noRust("a command");
       const list = join(out, "server/commands.js");
       if (!existsSync(list)) throw new Error(`there are no commands (${app}/commands/<name>.ts)`);
       const { commands } = await load(list);
@@ -329,6 +389,7 @@ export async function testApp(options = {}) {
     },
     /** The built server module for a source file (`load`, `actions`, `GET`, …). */
     module(src) {
+      if (src.endsWith(".rs")) noRust("a module");
       const file = serverFile(out, inApp(cwd, appDir, src));
       if (!existsSync(file)) throw new Error(`no build of ${src} (${file})`);
       return load(file);

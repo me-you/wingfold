@@ -8,6 +8,7 @@ A Wingfold Kit app with a Rust server. Pages in `app/routes/` are `.wf` (the vie
 cargo run                  # http://localhost:3000 (change it with PORT)
 wingfold kit dev app       # rebuilds on change and reloads the page (needs the wingfold command)
 cargo test                 # src/tests.rs (runs routes without starting a server)
+npm install && npm test    # tests/*.test.ts (components, with Node.js) and cargo test
 cargo build --release      # one binary (target/release/{{name}}), client files included
 ```
 

@@ -3,7 +3,7 @@
 // load, --name, --isolate and the exit codes.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -21,7 +21,7 @@ function write(files) {
 }
 
 function run(args = [], env = {}) {
-  const { TEST_DATABASE_URL: _, ...clean } = process.env;
+  const { TEST_DATABASE_URL: _, GITHUB_ACTIONS: __, ...clean } = process.env;
   const r = spawnSync(bin, ["test", "--reporter", "tap", ...args], { cwd: dir, encoding: "utf8", env: { ...clean, ...env }, timeout: 60_000 });
   const n = (k) => Number(new RegExp(`^# ${k} (\\d+)`, "m").exec(r.stdout)?.[1]);
   return { code: r.status, out: r.stdout, err: r.stderr, text: r.stdout + r.stderr, tests: n("tests"), pass: n("pass"), fail: n("fail") };
@@ -189,4 +189,56 @@ test("what cannot run: exit code 2", () => {
   rmSync(join(dir, "app/routes/broken"), { recursive: true });
   assert.equal(r.code, 2);
   assert.match(r.err, /broken/);
+});
+
+test("WF_TEST_WORKER: a number no other running process has", () => {
+  const one = `test("n", async () => {
+  const n = Number(process.env.WF_TEST_WORKER);
+  assert.ok(n >= 1 && n <= 2, String(n));
+  const lock = "tests/lock-" + n;
+  mkdirSync(lock);
+  await new Promise((r) => setTimeout(r, 100));
+  rmdirSync(lock);
+});`;
+  const files = Object.fromEntries([1, 2, 3, 4, 5].map((i) => [`${i}.test.ts`, `import { mkdirSync, rmdirSync } from "node:fs";\n${head}${one}`]));
+  fresh(files);
+  const r = run(["--isolate", "--workers", "2"]);
+  assert.deepEqual([r.code, r.tests], [0, 5], r.text);
+});
+
+test("GitHub Actions: a failure is shown at its line", () => {
+  fresh({ "a.test.ts": `${head}test("sums, all", () => {\n  assert.equal(1 + 1, 3);\n});` });
+  const r = run([], { GITHUB_ACTIONS: "true" });
+  assert.match(r.err, /^::error file=tests\/a\.test\.ts,line=5,title=sums%2C all::Expected values to be strictly equal:%0A/m);
+  assert.doesNotMatch(run().err, /::error/);
+});
+
+test("--watch: a changed test file runs alone, another file runs all; not in a CI", { timeout: 60_000 }, async () => {
+  assert.equal(run(["--watch"], { CI: "true" }).code, 2);
+  fresh({ "a.test.ts": `${head}test("one", () => {});`, "b.test.ts": `${head}test("two", () => { writeFileSync("tests/out.txt", String(Date.now())); });`.replace("import {", `import { writeFileSync } from "node:fs";\nimport {`) });
+  const { NODE_TEST_CONTEXT: _, CI: __, TEST_DATABASE_URL: ___, ...env } = process.env;
+  const child = spawn(bin, ["test", "--watch", "--reporter", "tap"], { cwd: dir, env });
+  let out = "";
+  child.stdout.on("data", (d) => { out += d; });
+  child.stderr.on("data", (d) => { out += d; });
+  const ended = new Promise((r) => child.on("exit", r));
+  /** What the runs print until it waits again. */
+  const next = async () => {
+    while (!/watching /.test(out)) await new Promise((r) => setTimeout(r, 30));
+    const text = out;
+    out = "";
+    return text;
+  };
+  const names = (t) => [...new Set([...t.matchAll(/ok \d+ - (one|two|three)$/gm)].map((m) => m[1]))];
+  try {
+    assert.deepEqual(names(await next()), ["one", "two"], "(and what a test writes does not run it forever)");
+    write({ "tests/a.test.ts": `${head}test("three", () => {});` });
+    assert.deepEqual(names(await next()), ["three"]);
+    write({ "app/lib/state.server.ts": `export const url = "";\nexport const rows: string[] = [];\n` });
+    assert.deepEqual(names(await next()), ["three", "two"]);
+  } finally {
+    child.kill("SIGINT");
+    if (process.platform === "win32") child.kill();
+  }
+  await ended;
 });

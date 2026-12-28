@@ -11,9 +11,11 @@ project follows [Semantic Versioning](https://semver.org/).
 - `wingfold test` runs the tests of a project, with or without Kit. Test files import `.wf` components as they are and
   share processes, and still each file has its own copy of the project's modules, page and environment. Tests written for
   `node --test` run as they are. `--frontend` and `--backend` run one side only, `--name` the tests of a name. `npm test`
-  of new apps uses it.
+  of new apps uses it. `--watch` runs them again after each change. With a Rust server it runs `cargo test` too, and
+  `testApp()` calls the server's own program, also from a component's `fetch`.
 - `@wingfold/runtime/testing`: `render(Component, props)` mounts a component in a test, to click, type and read. It works in
   `wingfold test` and, with `@wingfold/vite`, in Vitest.
+- `wingfold create --ci github` writes a workflow that checks and tests the app, with its database.
 
 ### Changed
 

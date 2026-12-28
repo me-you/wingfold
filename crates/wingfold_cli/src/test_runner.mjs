@@ -6,9 +6,9 @@
 // so a `beforeEach` of one runs for the tests of the others and they share the app's modules.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import * as nodeModule from "node:module";
-import { basename, isAbsolute, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { after, describe, mock, run } from "node:test";
 import * as reporters from "node:test/reporters";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -31,20 +31,49 @@ export async function main({ shards, workers, reporter = "spec" }) {
   stream.on("test:fail", (e) => {
     if (e.todo === undefined || e.todo === false) process.exitCode = 1;
   });
+  if (process.env.GITHUB_ACTIONS) stream.on("test:fail", annotate);
   const count = (e) => {
     if (e.details?.type !== "suite") tests++;
   };
   stream.on("test:pass", count);
   stream.on("test:fail", count);
   stream.on("end", () => {
-    if (tests || process.exitCode) return;
-    const { WF_TEST_NAME: name, WF_TEST_SIDE: side } = process.env;
-    console.error(name ? `no ${side ? side + " " : ""}test matches ${name}` : side ? `there are no ${side} tests` : "the files have no tests");
-    process.exitCode = 2;
+    if (!tests && !process.exitCode) process.exitCode = 3; // (the command says it)
   });
   // `spec` is a class (or, called, an instance of it), the others are generator functions.
   const made = report === reporters.spec ? new report() : report;
   (process.env.WF_TEST_NAME || process.env.WF_TEST_SIDE ? stream.compose(withTests) : stream).compose(made).pipe(process.stdout);
+}
+
+/** GitHub Actions: a failed test, shown at its line of the pull request. */
+function annotate(e) {
+  const error = e.details?.error;
+  if (!e.file || e.todo || error?.failureType === "subtestsFailed") return;
+  const cause = error?.cause ?? error;
+  // Where it failed in the test file, or else where the test is.
+  const at = String(cause?.stack ?? "").split("\n").map((l) => /(file:\/\/[^\s()]+?)(?:\?f=\d+)?:(\d+):\d+/.exec(l)).find((m) => m && fileURLToPath(m[1]) === e.file);
+  const text = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+  const value = (s) => text(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+  console.error(`::error file=${value(label(process.cwd(), e.file))},line=${at?.[2] ?? e.line ?? 1},title=${value(e.name)}::${text(cause?.message ?? cause ?? "failed")}`);
+}
+
+/**
+ * A number for this process that no other running one has, from 1 to the number of workers:
+ * WF_TEST_WORKER, for a database (or a port, a folder) of its own.
+ */
+function takeNumber() {
+  for (let i = 1; ; i++) {
+    const dir = join(import.meta.dirname, `worker-${i}`);
+    try {
+      mkdirSync(dir);
+    } catch (e) {
+      if (e.code === "EEXIST") continue;
+      throw e;
+    }
+    process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
+    process.env.WF_TEST_WORKER = String(i);
+    return;
+  }
 }
 
 /** `--name`, `--frontend`, `--backend`: leaves out the files that no test is left of. */
@@ -65,14 +94,15 @@ async function* withTests(events) {
 }
 
 /** A process of tests: the files, one after another. `whole`: those whose tests are all of the side asked for. */
-export async function shard(files, { cwd, app, out, whole, compiled }) {
+export async function shard(files, { cwd, app, out, server, whole, compiled }) {
   if (process.env.WF_TEST_NAME || process.env.WF_TEST_SIDE) onlySome(process.env.WF_TEST_NAME, process.env.WF_TEST_SIDE);
+  takeNumber();
   sources(cwd, compiled);
   let n = 0;
   for (const file of files) {
     // @wingfold/kit/test reads this: the build to use, the number that makes the app's modules
     // this file's own, and where to say what to put away after it.
-    const state = (globalThis.__wf_test = { app, out, file: ++n, cleanups: [], whole: whole.includes(file) });
+    const state = (globalThis.__wf_test = { app, out, server, file: ++n, cleanups: [], whole: whole.includes(file) });
     const env = { ...process.env };
     const { fetch } = globalThis;
     const reset = async () => {

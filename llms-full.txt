@@ -518,7 +518,7 @@ export const run = command({ days: v.int({ min: 1 }).default(30), dryRun: v.bool
 
 ### Tests (`@wingfold/kit/test`)
 
-Calls the same build as production inside the test process (no server is started). `npm test` = `wingfold test`: `*.test.ts` files written with `node:test`, the app built once (Node 22.18 or later; `wingfold test <file>`, `--name <text>`, `--frontend` for the tests that call `render(…)`, `--backend` for the others; exit code 2 when nothing could run). Each file has its own copy of the app's modules, its own page and `process.env`. A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
+Calls the same build as production inside the test process (no server is started). `npm test` = `wingfold test`: `*.test.ts` files written with `node:test`, the app built once (Node 22.18 or later; `wingfold test <file>`, `--name <text>`, `--frontend` for the tests that call `render(…)`, `--backend` for the others; `--watch`; exit code 2 when nothing could run). With a Rust server it also runs `cargo test`, and `testApp()` calls the Rust program (`load`, actions and commands are tested in `src/tests.rs`). Each file has its own copy of the app's modules, its own page and `process.env`. A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
 
 ```ts
 // tests/app.test.ts

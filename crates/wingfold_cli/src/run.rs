@@ -2,10 +2,12 @@
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// The process of the command, for the signal handler (0: none).
 static CHILD: AtomicU32 = AtomicU32::new(0);
+/// Ctrl+C or SIGTERM came (`wingfold test --watch` ends).
+pub(crate) static STOPPED: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn kit_run_cmd(args: &[String]) -> ExitCode {
     // Options come before the command's name: what follows it is the command's.
@@ -101,8 +103,14 @@ pub(crate) fn kit_run_cmd(args: &[String]) -> ExitCode {
 }
 
 /// Runs it to its end, whatever signals come: Ctrl+C reaches the command too, which may take a moment to stop.
-pub(crate) fn wait(mut cmd: Command, program: &str) -> ExitCode {
+pub(crate) fn wait(cmd: Command, program: &str) -> ExitCode {
+    ExitCode::from(wait_code(cmd, program))
+}
+
+/// `wait`, the exit code as a number.
+pub(crate) fn wait_code(mut cmd: Command, program: &str) -> u8 {
     let _ = ctrlc::set_handler(|| {
+        STOPPED.store(true, Ordering::SeqCst);
         let pid = CHILD.load(Ordering::SeqCst);
         #[cfg(unix)]
         if pid != 0 {
@@ -119,7 +127,7 @@ pub(crate) fn wait(mut cmd: Command, program: &str) -> ExitCode {
         Ok(c) => c,
         Err(e) => {
             eprintln!("cannot start {program}: {e}");
-            return ExitCode::FAILURE;
+            return 1;
         }
     };
     CHILD.store(child.id(), Ordering::SeqCst);
@@ -131,11 +139,11 @@ pub(crate) fn wait(mut cmd: Command, program: &str) -> ExitCode {
             let signal = std::os::unix::process::ExitStatusExt::signal(&s);
             #[cfg(not(unix))]
             let signal: Option<i32> = None;
-            ExitCode::from(s.code().or(signal.map(|n| 128 + n)).unwrap_or(1) as u8)
+            s.code().or(signal.map(|n| 128 + n)).unwrap_or(1) as u8
         }
         Err(e) => {
             eprintln!("{program}: {e}");
-            ExitCode::FAILURE
+            1
         }
     }
 }

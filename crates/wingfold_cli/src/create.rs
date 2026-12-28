@@ -441,6 +441,11 @@ const RUST_FILES: &[(&str, &str)] = &[
     ("Cargo.toml", include_str!("../template-rs/Cargo.toml.tmpl")),
     ("build.rs", include_str!("../template-rs/build.rs")),
     (".gitignore", include_str!("../template-rs/gitignore")),
+    ("package.json", include_str!("../template-rs/package.json")),
+    (
+        "tests/counter.test.ts",
+        include_str!("../template-rs/tests/counter.test.ts"),
+    ),
     (".dockerignore", include_str!("../template-rs/dockerignore")),
     ("Dockerfile", include_str!("../template-rs/Dockerfile")),
     ("README.md", include_str!("../template-rs/README.md")),
@@ -695,6 +700,49 @@ pub fn create_rust(dir: &Path, ai: bool, opts: &RustApp) -> Result<Vec<String>, 
         written.push(path.to_string());
     }
     Ok(written)
+}
+
+/// `--ci github`: `.github/workflows/test.yml`, which checks and tests the app.
+pub fn write_ci(dir: &Path, rust: bool, db: Option<Db>) -> Result<String, String> {
+    // The databases of tests/db.test.ts and src/tests.rs, on TEST_DATABASE_URL.
+    let service = |image: &str, env: &str, port: u16, health: &str| {
+        format!("    services:\n      db:\n        image: {image}\n        env:\n          {env}\n        ports: [\"{port}:{port}\"]\n        options: --health-cmd \"{health}\" --health-interval 2s --health-timeout 5s --health-retries 30\n")
+    };
+    let (services, url) = match db {
+        Some(Db::Postgres) => (
+            service(
+                "postgres:17",
+                "POSTGRES_PASSWORD: postgres\n          POSTGRES_DB: test",
+                5432,
+                "pg_isready -U postgres",
+            ),
+            Some("postgres://postgres:postgres@localhost:5432/test"),
+        ),
+        Some(Db::Mysql) => (
+            service(
+                "mysql:8",
+                "MYSQL_ROOT_PASSWORD: root\n          MYSQL_DATABASE: test",
+                3306,
+                "mysqladmin ping -proot",
+            ),
+            Some("mysql://root:root@127.0.0.1:3306/test"),
+        ),
+        _ => (String::new(), None),
+    };
+    let env = url.map_or(String::new(), |u| {
+        format!("        env:\n          TEST_DATABASE_URL: {u}\n")
+    });
+    let steps = if rust {
+        format!("      - uses: dtolnay/rust-toolchain@stable\n      - uses: Swatinem/rust-cache@v2 # most of the time is compiling\n      - run: npm ci\n      - run: npm test # components, then cargo test\n{env}")
+    } else {
+        format!("      - run: npm ci\n      - run: npm run build # writes the types that check reads\n      - run: npm run check\n      - run: npm test\n{env}")
+    };
+    let text = format!("name: test\non:\n  push:\n    branches: [main]\n  pull_request:\n\njobs:\n  test:\n    runs-on: ubuntu-latest\n{services}    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n        with:\n          node-version: 24\n          cache: npm # needs package-lock.json: npm install, and commit it\n{steps}");
+    let path = ".github/workflows/test.yml";
+    let to = dir.join(path);
+    std::fs::create_dir_all(to.parent().unwrap()).map_err(|e| format!("{path}: {e}"))?;
+    std::fs::write(&to, text).map_err(|e| format!("{path}: {e}"))?;
+    Ok(path.into())
 }
 
 /// npm package names: lower case, no spaces.

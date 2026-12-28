@@ -337,6 +337,7 @@ wingfold test                       # every *.test.ts / .mts / .js / .mjs of the
 wingfold test tests/users.test.ts   # files or folders
 wingfold test --frontend            # only the tests that render components
 wingfold test --backend             # only the others: requests, pages, load, actions, commands
+wingfold test --watch               # again after each change (only the test files, when nothing else changed)
 wingfold test --name "sign in"      # tests by name, or --name "/^sign/i"
 ```
 
@@ -352,9 +353,30 @@ It compiles the components (a Kit app: builds it) once and runs the files in a f
 What you put on `globalThis` yourself and the state inside npm packages stay. Give a file that needs it a process of its own with a comment at its top: `// @wingfold-test isolate`.
 
 - `--frontend` runs the tests that call `render(…)`, `--backend` all others, also when a file has both: together they run every test once, as two jobs of a CI for example. A test that renders through a helper function counts as backend, as `render(…)` is not in the test itself: say it for the whole file with `// @wingfold-test frontend` (or `backend`) at its top
-- `--isolate`: a process for every file. `--workers <n>`: how many run at the same time (by default from the number of files and cores; one when `TEST_DATABASE_URL` is set, as the tests share that database). `--app <dir>`: the app's folder (`app`). `--reporter <name>`: a reporter of `node:test` (`spec`, `dot`, `tap`, `junit`) or a package
+- `--isolate`: a process for every file. `--workers <n>`: how many run at the same time (by default from the number of files and cores; one when `TEST_DATABASE_URL` is set, as the tests share that database: see below). `--app <dir>`: the app's folder (`app`). `--reporter <name>`: a reporter of `node:test` (`spec`, `dot`, `tap`, `junit`) or a package
 - Exit code: 0 all passed, 1 a test failed, 2 nothing could run (a build error, no test files, no test with that `--name`)
 - Needs Node.js 22.18 or later. With Bun, use `bun test`
+- In GitHub Actions, a failed test is shown at its line of the pull request. `wingfold create my-app --ci github` writes a workflow that checks and tests the app, with the database of `--db`; for another CI, `npm ci` and `npm test` are enough
+
+**With a Rust server**, `wingfold test` runs the test files and then `cargo test` (`--frontend`: only the tests that render, `--backend`: `cargo test` and the other test files; files given by name: only those). A new app has `tests/counter.test.ts` for a component (`npm install` once) and `src/tests.rs`. In the test files, `testApp()` starts the server's own program for each file, so that a component's `fetch("/api/…")`, `app.get` and `app.page` reach the Rust code; `load`, actions and commands are tested in Rust.
+
+**Database servers in parallel**: `WF_TEST_WORKER` is a number from 1 to `--workers` that no other process has at the same time. Give each number a database, and say how many with `--workers`:
+
+```ts
+// tests/database.ts: DATABASE_URL of this process, for before() in the tests
+import postgres from "postgres";
+
+export async function testDatabase(): Promise<string> {
+  const url = new URL(process.env.TEST_DATABASE_URL!);
+  url.pathname += `_${process.env.WF_TEST_WORKER ?? 1}`;
+  const admin = postgres(process.env.TEST_DATABASE_URL!);
+  await admin.unsafe(`CREATE DATABASE "${url.pathname.slice(1)}"`).catch((e) => {
+    if (e.code !== "42P04") throw e; // (it is there)
+  });
+  await admin.end();
+  return url.href;
+}
+```
 
 ## Kit (server rendering, router, APIs)
 

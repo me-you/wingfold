@@ -350,6 +350,7 @@ wingfold test                       # プロジェクトの *.test.ts / .mts / .
 wingfold test tests/users.test.ts   # ファイルかフォルダ
 wingfold test --frontend            # 部品を描画するテストだけ
 wingfold test --backend             # それ以外だけ：リクエスト、ページ、load、アクション、コマンド
+wingfold test --watch               # 変更のたびに動かす（テストのファイルだけの変更なら、そのファイルだけ）
 wingfold test --name "sign in"      # テスト名で絞る。--name "/^sign/i" も可
 ```
 
@@ -365,9 +366,30 @@ wingfold test --name "sign in"      # テスト名で絞る。--name "/^sign/i" 
 自分で `globalThis` に置いたものと、npm パッケージの中の状態は残る。困るファイルは、先頭のコメント `// @wingfold-test isolate` で別のプロセスにできる。
 
 - `--frontend` は `render(…)` を呼ぶテスト、`--backend` はそれ以外のテストを動かす。1 つのファイルに両方があっても、テストごとに分かれる。2 つを合わせると全テストがちょうど 1 回ずつ動くので、CI で 2 つのジョブに分けられる。補助の関数を通して描画するテストは、テストの中に `render(…)` がないのでバックエンドになる。その場合はファイルの先頭に `// @wingfold-test frontend`（または `backend`）と書くと、ファイル全体の扱いが決まる
-- `--isolate`：全ファイルを別々のプロセスで。`--workers <n>`：同時に動かす数（既定はファイル数とコア数から。`TEST_DATABASE_URL` があるときは、同じ DB を使うので 1）。`--app <dir>`：アプリのフォルダ（`app`）。`--reporter <名前>`：`node:test` のレポーター（`spec`・`dot`・`tap`・`junit`）かパッケージ
+- `--isolate`：全ファイルを別々のプロセスで。`--workers <n>`：同時に動かす数（既定はファイル数とコア数から。`TEST_DATABASE_URL` があるときは、同じ DB を使うので 1。並べて動かす方法は下に）。`--app <dir>`：アプリのフォルダ（`app`）。`--reporter <名前>`：`node:test` のレポーター（`spec`・`dot`・`tap`・`junit`）かパッケージ
 - 終了コード：0 = 全部成功、1 = 失敗したテストがある、2 = 動かせなかった（ビルドのエラー、テストのファイルがない、`--name` に合うテストがない）
 - Node.js 22.18 以上が要る。Bun では `bun test` を使う
+- GitHub Actions では、失敗したテストがプルリクエストの該当の行に表示される。`wingfold create my-app --ci github` で、確認とテストを行うワークフローができる（`--db` のデータベース付き）。ほかの CI では `npm ci` と `npm test` だけでよい
+
+**Rust サーバー**では、`wingfold test` がテストのファイルのあとに `cargo test` も動かす（`--frontend`：描画するテストだけ。`--backend`：`cargo test` とそれ以外のテスト。ファイルを指定したとき：そのファイルだけ）。新しいアプリには、コンポーネントの `tests/counter.test.ts`（最初に `npm install`）と `src/tests.rs` が入っている。テストのファイルの `testApp()` は、サーバーのプログラムをファイルごとに起動する。コンポーネントの `fetch("/api/…")`・`app.get`・`app.page` は Rust のコードに届く。`load`・アクション・コマンドは Rust でテストする。
+
+**データベースのテストを並べて動かす**：`WF_TEST_WORKER` は、1 から `--workers` までの、同時に動くほかのプロセスと重ならない番号。番号ごとにデータベースを分け、`--workers` で数を指定する。
+
+```ts
+// tests/database.ts：このプロセスの DATABASE_URL。テストの before() で使う
+import postgres from "postgres";
+
+export async function testDatabase(): Promise<string> {
+  const url = new URL(process.env.TEST_DATABASE_URL!);
+  url.pathname += `_${process.env.WF_TEST_WORKER ?? 1}`;
+  const admin = postgres(process.env.TEST_DATABASE_URL!);
+  await admin.unsafe(`CREATE DATABASE "${url.pathname.slice(1)}"`).catch((e) => {
+    if (e.code !== "42P04") throw e; // （もうある）
+  });
+  await admin.end();
+  return url.href;
+}
+```
 
 ## Kit（サーバーレンダリング・ルーター・API）
 
