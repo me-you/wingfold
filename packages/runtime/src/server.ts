@@ -154,8 +154,9 @@ export function select(html: string, v: unknown): string {
     if (value === null) {
       const end = html.indexOf("</option", i);
       if (end < 0) return html;
-      // Without `value`, the text is the value.
-      value = html.slice(i + 1, end).replace(/<[^>]*>/g, "").replace(/[ \t\n\f\r]+/g, " ").replace(/^ | $/g, "");
+      // Without `value`, the text is the value (without the tags and comments in it).
+      const text = html.slice(i + 1, end).split("<").map((s, n) => (n ? s.slice(s.indexOf(">") + 1) : s));
+      value = text.join("").replace(/[ \t\n\f\r]+/g, " ").replace(/^ | $/g, "");
     }
     if (want.includes(value.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"))) {
       out += html.slice(last, i) + " selected";
