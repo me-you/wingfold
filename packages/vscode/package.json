@@ -2,7 +2,7 @@
   "name": "wingfold-vscode",
   "displayName": "Wingfold",
   "description": ".wf components: highlighting, and from the Wingfold language server: errors, hover, completion, go to definition, find references, rename, and CSS in <style>.",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "wingfold",
   "icon": "icon.png",
   "homepage": "https://github.com/me-you/wingfold",
