@@ -763,15 +763,34 @@ export function put_attr(el: Node, name: string, v: unknown): void {
   }
 }
 
+/**
+ * `{...obj}` on an element: attributes, and handlers (`onclick: () => …`). What is written later on
+ * the element wins, as in an object: `known` are the events it had before this spread, so one that a
+ * later `onclick={…}` has is left alone, and the handler of an earlier one runs while `obj` has none.
+ */
 export function spread(el: Node, fn: () => Record<string, unknown>): void {
   let prev: string[] = [];
+  const known = Object.getOwnPropertySymbols(el);
+  const events = new Set<string>();
   effect(() => {
     const obj = fn() ?? {};
     for (const k of prev) if (!(k in obj)) (el as Element).removeAttribute(k);
     prev = Object.keys(obj);
     for (const k of prev) {
       const v = obj[k];
-      if (v == null || v === false) (el as Element).removeAttribute(k);
+      if (typeof v === "function" && k.startsWith("on") && !events.has(k)) {
+        events.add(k);
+        const type = k.slice(2);
+        const before = (el as any)[handlers[type]] as (() => unknown) | undefined;
+        // Read as the event comes: the handler may have changed, or gone.
+        if (!before || known.includes(handlers[type])) {
+          event(el, type, () => {
+            const now = fn() ?? {};
+            return k in now ? now[k] : before?.();
+          });
+        }
+      }
+      if (v == null || v === false || typeof v === "function") (el as Element).removeAttribute(k);
       else (el as Element).setAttribute(k, v === true ? "" : String(v));
     }
   });
