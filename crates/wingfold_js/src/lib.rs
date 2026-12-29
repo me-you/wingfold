@@ -27,6 +27,7 @@ mod direct;
 mod heavy;
 mod map;
 mod rewrite;
+mod shake;
 mod ssr;
 mod strip;
 
@@ -42,6 +43,7 @@ use wingfold_syntax::{Document, Script, ScriptKind, Span};
 pub use css::scope_css;
 pub use rewrite::rewrite_import_source;
 use rewrite::{rewrite_expr_at, rewrite_program_full, Mode, RewriteOpts, WasmHooks};
+pub use shake::{imported_names, keep_exports};
 pub use strip::{compile_jsx, minify, strip_types};
 use wingfold_wasm::WasmPlan;
 

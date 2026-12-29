@@ -1171,6 +1171,7 @@ export const cache: PageCache = { maxAge: 60, staleWhileRevalidate: 600, vary: [
 `wingfold kit build` は、クライアントのファイルを小さくして出す（`--no-minify`・`--no-compress` で止められる）。
 
 - **minify**：クライアントの `.js` をすべて oxc で圧縮する（不要な空白・名前の短縮・定数の畳み込み。export の名前とプロパティ名はそのまま）。ハッシュの前に行うので、名前は圧縮後の内容から付く
+- **アプリが使うランタイムだけ**：共通の `runtime/index.js` に入るのは、アプリのどれかのモジュールが import する関数だけ。それまで使っていなかった機能（`bind:value` の `<select>` など）を初めて使うとこのファイルが変わるので、ブラウザはデプロイのあとに取り直す。`--no-hash`・`--no-minify` では全部が入る
 - **brotli と gzip の事前圧縮**：`dist/client` の `.js`・`.wasm`・`.html`・`.json`・`.css`・`.svg` などの横に、`.br`（brotli 最高圧縮）と `.gz`（gzip 最高圧縮）を書く。小さすぎて得にならないファイルは書かない
 - Node・Bun・Deno は、`Accept-Encoding` に `br`（なければ `gzip`）があれば圧縮済みのファイルを `Content-Encoding` 付きで返す（`Vary: Accept-Encoding`）。リクエストのたびに圧縮しないので CPU を使わない
 - Workers では Cloudflare が自分で圧縮するので、`.br`・`.gz` は `.assetsignore` でアップロードから外す

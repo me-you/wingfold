@@ -1157,6 +1157,7 @@ Files in `app/static/` are served at the same path (`app/static/favicon.svg` →
 `wingfold kit build` makes client files small (`--no-minify` and `--no-compress` turn this off).
 
 - **Minifying**: every client `.js` is minified with oxc (whitespace, shorter names, constant folding; export names and property names stay). It runs before hashing, so names come from the minified content
+- **Only the parts of the runtime the app uses**: the shared `runtime/index.js` has the functions some module of the app imports. The first component with a feature no other had (a `<select>` with `bind:value`, say) changes that file, so browsers fetch it again after the deploy. With `--no-hash` or `--no-minify` it is whole
 - **Precompressed brotli and gzip**: next to `.js`, `.wasm`, `.html`, `.json`, `.css`, `.svg` and similar files in `dist/client`, `.br` (brotli, maximum compression) and `.gz` (gzip, maximum compression) are written. Files too small to gain are skipped
 - Node, Bun and Deno return the precompressed file with `Content-Encoding` when `Accept-Encoding` has `br` (or else `gzip`), with `Vary: Accept-Encoding`. Nothing is compressed per request, so no CPU is spent
 - On Workers, Cloudflare compresses by itself, so `.br` and `.gz` are kept out of the upload with `.assetsignore`

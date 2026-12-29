@@ -4,7 +4,7 @@
 // server-rendered page over in jsdom and stays interactive.
 import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { request as httpRequest } from "node:http";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
@@ -1091,6 +1091,29 @@ test('CSRF from app/wf.json: { "allow": [origins] } lets those post, false turns
   const off = await build(false, 3211);
   assert.notEqual((await post(off, "https://evil.test")).status, 403, "false: no check");
   assert.throws(() => build({ allow: "https://partner.test" }, 3212), (e) => /csrf\.allow/.test(String(e.stderr)), "a wrong setting stops the build with what is expected");
+});
+
+test("the runtime served has what the app uses, and no more", () => {
+  const dir = mkdtempSync(join(tmpdir(), "wingfold-kit-shake-"));
+  const build = (page, ...args) => {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(join(dir, "app/routes"), { recursive: true });
+    writeFileSync(join(dir, "app/routes/+page.wf"), page);
+    const r = spawnSync(process.env.WINGFOLD_BIN ?? join(root, "target/debug/wingfold"), ["kit", "build", join(dir, "app"), "--out", join(dir, "dist"), ...args], { encoding: "utf8" });
+    assert.equal(r.status, 0, r.stderr);
+    const runtime = join(dir, "dist/client/_wf/runtime");
+    const files = readdirSync(runtime).filter((f) => f.endsWith(".js"));
+    return { files: files.map((f) => f.replace(/\.[0-9a-f]{10}\.js$/, ".js")).sort(), index: readFileSync(join(runtime, files.find((f) => f.startsWith("index"))), "utf8") };
+  };
+  const plain = build("<h1>Hello</h1>\n");
+  assert.deepEqual(plain.files, ["index.js", "ops.js"], "no engine without a component that has one");
+  const click = build(`<script lang="ts">\n  let n = $state(0)\n</script>\n<button onclick={() => n++}>{n}</button>\n`);
+  assert.doesNotMatch(plain.index, /contextmenu|MutationObserver/);
+  assert.ok(click.index.length > plain.index.length);
+  assert.doesNotMatch(click.index, /MutationObserver|engineRan/, "no <select>, nothing for development tools");
+  assert.match(build(`<script lang="ts">\n  let v = $state("a")\n</script>\n<select bind:value={v}><option>a</option></select>\n`).index, /MutationObserver/);
+  const whole = build("<h1>Hello</h1>\n", "--no-hash");
+  assert.ok(whole.files.includes("engine.js") && /MutationObserver/.test(whole.index), "whole with plain names (tests, tools)");
 });
 
 test("builds are deterministic: the same sources, the same hashed names", () => {

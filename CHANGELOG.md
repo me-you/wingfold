@@ -20,6 +20,9 @@ project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The published `wingfold` binaries are about a third smaller.
+- Kit's production build serves only the parts of the runtime an app uses: 7.0 KB instead of 8.9 KB (brotli) for a new
+  app. A build with `--no-hash` keeps all of it.
+- Production builds, Kit's and those with `@wingfold/vite`, leave out the hooks of the debug panel.
 - Components that use only common events (`onclick`, `oninput`, …) no longer ship the code for the others when
   a bundler builds the app. Compiled components need the `@wingfold/runtime` of the same version.
 
