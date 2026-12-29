@@ -6,7 +6,7 @@ const cleanups = (): (() => void)[] | undefined => (globalThis as any).__wf_test
 
 /** Classes of the page that tests and components use by name, as far as Node.js has none of its own. */
 const CLASSES = /^(HTML|SVG|DOM|CSS)\w*|\w*(Event|Observer|Node|List)$|^(Node|Element|Text|Comment|Document|DocumentFragment|ShadowRoot|Attr|Range|Selection|FormData|File|Image|XMLSerializer)$/;
-const FUNCTIONS = ["getComputedStyle", "getSelection", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame", "customElements", "location", "history", "localStorage", "sessionStorage"];
+const FUNCTIONS = ["getComputedStyle", "getSelection", "matchMedia", "requestAnimationFrame", "cancelAnimationFrame", "customElements", "location", "history"];
 
 /** A page: the one already there (jsdom or happy-dom set up by the test runner), or jsdom from the project. */
 export async function ensureDom(cwd?: string): Promise<void> {
@@ -32,9 +32,17 @@ export async function ensureDom(cwd?: string): Promise<void> {
     g[k] = typeof w[k] === "function" && /^[a-z]/.test(k) ? w[k].bind(w) : w[k];
     set.push(k);
   }
+  // The page's own, also where Node.js has these names (25 and later: `localStorage` is undefined
+  // without a file for it, and `sessionStorage` is the process's).
+  const nodes = ["localStorage", "sessionStorage"].map((k) => {
+    const had = Object.getOwnPropertyDescriptor(g, k);
+    Object.defineProperty(g, k, { configurable: true, enumerable: true, writable: true, value: w[k] });
+    return () => (had ? Object.defineProperty(g, k, had) : delete g[k]);
+  });
   // The next test file gets a page of its own.
   cleanups()?.push(() => {
     for (const k of set) delete g[k];
+    for (const back of nodes) back();
     w.close();
   });
 }
