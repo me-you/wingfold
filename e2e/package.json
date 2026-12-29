@@ -27,5 +27,9 @@
   },
   "trustedDependencies": [
     "deno"
-  ]
+  ],
+  "allowScripts": {
+    "bun": true,
+    "deno": true
+  }
 }
