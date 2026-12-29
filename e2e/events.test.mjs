@@ -180,15 +180,20 @@ describe("in Chrome", { skip: chromeSkip() }, () => {
   for (const engine of engines) {
     test(`${engine}: a dialog, an image and a field`, async () => {
       const run = await browser.open(`${base}/?e=${engine}&c=Events`);
-      const out = () => run(`later().then(() => q("output").textContent)`);
+      // The events of an image take as long as its request: waits for them, then for calls too many.
+      const out = (expected) => run(`(async () => {
+        for (let i = 0; i < 50 && q("output").textContent !== "${expected}"; i++) await later();
+        await later();
+        return q("output").textContent;
+      })()`);
       await run(`q("dialog").showModal(), q("dialog").close()`);
-      assert.equal(await out(), "1/0", "close");
+      assert.equal(await out("1/0"), "1/0", "close");
       await run(`q("img").src = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>"`);
-      assert.equal(await out(), "2/0", "load");
+      assert.equal(await out("2/0"), "2/0", "load");
       await run(`q("img").src = "/missing.png"`);
-      assert.equal(await out(), "3/0", "error");
+      assert.equal(await out("3/0"), "3/0", "error");
       await run(`q(".field").focus(), q(".field").blur()`);
-      assert.equal(await out(), "5/0", "focus, blur");
+      assert.equal(await out("5/0"), "5/0", "focus, blur");
       assert.deepEqual(await run("errors"), []);
     });
 
