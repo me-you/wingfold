@@ -13,7 +13,7 @@ import { chromeSkip, launch } from "./cdp.mjs";
 const root = resolve(import.meta.dirname, "..");
 const wf = join(root, "target/debug/wingfold");
 const skip = chromeSkip();
-const PORT = 3233;
+const PORT = 3218;
 const styled = (name, color, more = "") => `<p class="${name}">${name}${more}</p>\n<style>\n  .${name} { color: ${color} }\n</style>\n`;
 const files = {
   "routes/+page.wf": `<script lang="ts">
