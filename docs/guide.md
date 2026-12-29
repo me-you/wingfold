@@ -309,6 +309,7 @@ export default defineConfig({ plugins: [wingfold()] });
 - `wingfold({ devtools: true })` shows the debug panel in dev
 
 The compiler is [`@wingfold/compiler`](https://github.com/me-you/wingfold/tree/main/packages/compiler): the compiler as a WebAssembly module (3.9 MB, 1.1 MB compressed), so there is nothing to install per platform.
+With `keepImports: true`, the compiler leaves paths such as `./Card.wf` and `./store.wf.ts` for the bundler to resolve, including when `server: true`. The Vite plugin sets `keepImports` for you.
 
 ## Testing (`wingfold test`)
 

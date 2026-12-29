@@ -569,20 +569,6 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
 mod tests {
     use super::*;
 
-    #[test]
-    fn imports_as_written_for_bundlers() {
-        let src = "<script>import A from \"./A.wf\"</script>\n<A />";
-        let code = |keep_imports| {
-            let opts = JsOptions {
-                keep_imports,
-                ..Default::default()
-            };
-            compile_component_ssr(src, "T", &opts).code.unwrap()
-        };
-        assert!(code(true).contains("\"./A.wf\""));
-        assert!(code(false).contains("\"./A.js\""));
-    }
-
     fn ssr(src: &str) -> String {
         let out = compile_component_ssr(
             src,
@@ -593,6 +579,34 @@ mod tests {
             },
         );
         out.code.unwrap_or_else(|| panic!("{:#?}", out.diagnostics))
+    }
+
+    #[test]
+    fn keep_imports_leaves_component_and_host_imports_for_the_bundler() {
+        let src = r#"<script host>
+    import { title } from "./page.wf.ts"
+</script>
+<script lang="ts">
+    import Card from "./Card.wf"
+</script>
+<Card>{title}</Card>"#;
+        let kept = compile_component_ssr(
+            src,
+            "Page",
+            &JsOptions {
+                keep_imports: true,
+                ..Default::default()
+            },
+        );
+        let code = kept
+            .code
+            .unwrap_or_else(|| panic!("{:#?}", kept.diagnostics));
+        assert!(code.contains(r#"from "./Card.wf""#), "{code}");
+        assert!(code.contains(r#"from "./page.wf.ts""#), "{code}");
+
+        let built = ssr(src);
+        assert!(built.contains(r#"from "./Card.js""#), "{built}");
+        assert!(built.contains(r#"from "./page.js""#), "{built}");
     }
 
     #[test]

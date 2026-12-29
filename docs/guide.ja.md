@@ -322,6 +322,7 @@ export default defineConfig({ plugins: [wingfold()] });
 - `wingfold({ devtools: true })` で、開発中にデバッグパネルを出す
 
 コンパイラは [`@wingfold/compiler`](https://github.com/me-you/wingfold/tree/main/packages/compiler)。WebAssembly のモジュール（3.9 MB、圧縮して 1.1 MB）なので、環境ごとに入れ分けるものはない。
+`keepImports: true` を指定すると、`server: true` のときも `./Card.wf` や `./store.wf.ts` などのパスはそのまま残り、バンドラーが解決する。Vite プラグインは `keepImports` を自動で有効にする。
 
 ## テスト（`wingfold test`）
 
