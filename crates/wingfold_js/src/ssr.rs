@@ -31,7 +31,7 @@ use wingfold_syntax::ast::{Attr, Element, ElementKind, Fragment, Node, ValuePart
 use wingfold_syntax::Span;
 
 use crate::css::scope_css;
-use crate::rewrite::{rewrite_expr, rewrite_program, rewrite_program_with, Mode};
+use crate::rewrite::{rewrite_expr_with, rewrite_program, Mode, RewriteOpts};
 use crate::{fail, runtime_imports, select_value, strip_types, Engine, JsOptions, JsOutput};
 
 const VOID: &[&str] = &[
@@ -47,6 +47,7 @@ struct Gen<'a> {
     /// Signals in scope (read through `$.get`).
     names: HashSet<String>,
     scope: Option<&'a str>,
+    opts: RewriteOpts,
     out: String,
     /// Fixed markup not yet written out.
     pending: String,
@@ -68,7 +69,7 @@ impl Gen<'_> {
     }
 
     fn expr(&mut self, code: &str, span: Span) -> String {
-        match rewrite_expr(code, &self.names) {
+        match rewrite_expr_with(code, &self.names, self.opts) {
             Ok(c) => format!("({c})"),
             Err(e) => {
                 self.errors.push(Diagnostic::error(
@@ -365,6 +366,7 @@ impl Gen<'_> {
             let mut inner = Gen {
                 names: self.names.clone(),
                 scope: self.scope,
+                opts: self.opts,
                 out: String::new(),
                 pending: String::new(),
                 errors: Vec::new(),
@@ -437,10 +439,14 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
     }
     let names: HashSet<String> = ir.signals.iter().map(|s| s.name.clone()).collect();
 
+    let rewrite = RewriteOpts {
+        keep_imports: opts.keep_imports,
+        ..Default::default()
+    };
     let mut module = String::new();
     let mut body = String::new();
     if let Some(s) = &doc.script {
-        match rewrite_program_with(&s.content, &names, Mode::ComponentScript, None) {
+        match rewrite_program(&s.content, &names, Mode::ComponentScript, rewrite) {
             Ok(r) => {
                 for i in &r.imports {
                     module.push_str(i);
@@ -461,7 +467,7 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
         }
     }
     if let Some(s) = &doc.host_script {
-        match rewrite_program(&s.content, &HashSet::new(), Mode::Module) {
+        match rewrite_program(&s.content, &HashSet::new(), Mode::Module, rewrite) {
             Ok(r) => {
                 module.push_str(&r.code);
                 module.push('\n');
@@ -482,6 +488,7 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
     let mut g = Gen {
         names,
         scope,
+        opts: rewrite,
         out: String::new(),
         pending: String::new(),
         errors: Vec::new(),
@@ -557,6 +564,34 @@ mod tests {
             },
         );
         out.code.unwrap_or_else(|| panic!("{:#?}", out.diagnostics))
+    }
+
+    #[test]
+    fn keep_imports_leaves_component_and_host_imports_for_the_bundler() {
+        let src = r#"<script host>
+    import { title } from "./page.wf.ts"
+</script>
+<script lang="ts">
+    import Card from "./Card.wf"
+</script>
+<Card>{title}</Card>"#;
+        let kept = compile_component_ssr(
+            src,
+            "Page",
+            &JsOptions {
+                keep_imports: true,
+                ..Default::default()
+            },
+        );
+        let code = kept
+            .code
+            .unwrap_or_else(|| panic!("{:#?}", kept.diagnostics));
+        assert!(code.contains(r#"from "./Card.wf""#), "{code}");
+        assert!(code.contains(r#"from "./page.wf.ts""#), "{code}");
+
+        let built = ssr(src);
+        assert!(built.contains(r#"from "./Card.js""#), "{built}");
+        assert!(built.contains(r#"from "./page.js""#), "{built}");
     }
 
     #[test]

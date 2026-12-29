@@ -853,23 +853,34 @@ pub struct Rewritten {
     pub heavy: HeavyJobs,
 }
 
-/// Rewrites a template expression. `names` are the signals in scope.
-pub fn rewrite_expr(code: &str, names: &HashSet<String>) -> Result<String, String> {
-    rewrite_expr_at(code, names, None)
-}
-
-/// `rewrite_expr` for code at byte `base` of the source (marked for the source map).
+/// Rewrites a template expression, marking byte `base` for the source map.
 pub fn rewrite_expr_at(
     code: &str,
     names: &HashSet<String>,
     base: Option<u32>,
+) -> Result<String, String> {
+    rewrite_expr_with(
+        code,
+        names,
+        RewriteOpts {
+            base,
+            ..Default::default()
+        },
+    )
+}
+
+/// `names` are the signals in scope.
+pub fn rewrite_expr_with(
+    code: &str,
+    names: &HashSet<String>,
+    opts: RewriteOpts,
 ) -> Result<String, String> {
     let alloc = Allocator::default();
     let expr = Parser::new(&alloc, code, SourceType::ts())
         .parse_expression()
         .map_err(|d| d.errors().next().map(|e| e.to_string()).unwrap_or_default())?;
     let mut r = Rewriter::new(code, names, Mode::Expr);
-    r.opts.base = base;
+    r.opts = opts;
     r.visit_expression(&expr);
     Ok(r.apply().0)
 }
@@ -879,20 +890,12 @@ pub fn rewrite_program(
     code: &str,
     names: &HashSet<String>,
     mode: Mode,
+    opts: RewriteOpts,
 ) -> Result<Rewritten, String> {
-    rewrite_program_with(code, names, mode, None)
+    rewrite_program_full(code, names, mode, None, false, opts)
 }
 
-pub fn rewrite_program_with(
-    code: &str,
-    names: &HashSet<String>,
-    mode: Mode,
-    wasm: Option<&WasmHooks>,
-) -> Result<Rewritten, String> {
-    rewrite_program_full(code, names, mode, wasm, false, RewriteOpts::default())
-}
-
-/// `rewrite_program_with`, also recording `$derived.heavy` jobs (`heavy`): the
+/// `rewrite_program`, also recording `$derived.heavy` jobs (`heavy`): the
 /// code then refers to `$hj<n>` for each, which the caller defines.
 pub fn rewrite_program_full(
     code: &str,
@@ -1027,6 +1030,10 @@ pub fn selector_pass(
 mod tests {
     use super::*;
 
+    fn rewrite_expr(code: &str, names: &HashSet<String>) -> Result<String, String> {
+        rewrite_expr_with(code, names, RewriteOpts::default())
+    }
+
     fn names(n: &[&str]) -> HashSet<String> {
         n.iter().map(|s| s.to_string()).collect()
     }
@@ -1080,7 +1087,9 @@ mod tests {
 }
 function plain(count: number) { count++; for (const rows of [1]) count += rows; return count }
 const f = ({ rows }: any) => { rows.push(count); { let count = 1; count++ } }"#;
-        let r = rewrite_program(src, &n, Mode::Module).unwrap().code;
+        let r = rewrite_program(src, &n, Mode::Module, RewriteOpts::default())
+            .unwrap()
+            .code;
         assert!(r.contains("let on = $.local_state(false)"), "{r}");
         assert!(r.contains("const label = $.local_derived(() => ($.get(on) ? \"on\" + $.get(count) : \"off\"))"), "{r}");
         assert!(r.contains("get on() { return $.get(on) }, flip() { $.set(on, !$.get(on)) }, label: () => $.get(label)"), "{r}");
@@ -1104,7 +1113,7 @@ let count = $state<i32>(0)
 let total = $derived(count * 2)
 let big = $derived.heavy(todos.length)
 function inc() { count++ }"#;
-        let r = rewrite_program(src, &n, Mode::ComponentScript).unwrap();
+        let r = rewrite_program(src, &n, Mode::ComponentScript, RewriteOpts::default()).unwrap();
         assert_eq!(
             r.imports,
             [

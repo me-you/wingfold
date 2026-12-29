@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Server rendering with the Vite plugin now loads imported components such as `./Card.wf`.
+  The compiler used to ask Vite for `./Card.js` even with `keepImports: true`.
+
 ## [0.2.1] - 2026-12-28
 
 ### Fixed
