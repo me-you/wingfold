@@ -430,7 +430,41 @@ pub fn server_import(src: &str, from: &Path) -> Option<String> {
             return Some(spec.to_string());
         }
     }
-    None
+    re_exports(src).into_iter().find(|s| server_only(s))
+}
+
+/// The specifiers of `export { a } from "…"` and `export * from "…"` (not of types only).
+fn re_exports(src: &str) -> Vec<String> {
+    let mut out = vec![];
+    for (i, word) in src.match_indices("export") {
+        let start = src[..i].chars().next_back();
+        if start.is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '.')) {
+            continue;
+        }
+        let rest = src[i + word.len()..].trim_start();
+        let after = if let Some(r) = rest.strip_prefix('{') {
+            let Some((names, r)) = r.split_once('}') else {
+                continue;
+            };
+            let mut names = names.split(',').map(str::trim).filter(|n| !n.is_empty());
+            if names.all(|n| n.starts_with("type ")) {
+                continue;
+            }
+            r
+        } else if let Some(r) = rest.strip_prefix('*') {
+            // `* as name`
+            r.find("from").map_or("", |f| &r[f..])
+        } else {
+            continue;
+        };
+        let Some(spec) = after.trim_start().strip_prefix("from").map(str::trim_start) else {
+            continue;
+        };
+        if let Some(q) = spec.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+            out.extend(spec[1..].split(q).next().map(str::to_string));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -491,6 +525,21 @@ mod tests {
             server_import("const m = await import(\"../hooks.ts\")"),
             Some("../hooks.ts".into())
         );
+        for re in [
+            "export { db } from './db.server.ts'",
+            "export * from \"./db.server.ts\";",
+            "export * as db from './db.server.ts'",
+        ] {
+            assert_eq!(server_import(re), Some("./db.server.ts".into()), "{re}");
+        }
+        for fine in [
+            "export type { User } from './db.server.ts'",
+            "export { type User } from './db.server.ts'",
+            "export { a }; const from = './db.server.ts'",
+            "export * from './db.ts'",
+        ] {
+            assert_eq!(server_import(fine), None, "{fine}");
+        }
         assert_eq!(
             server_import("import type { User } from \"../lib/auth.server.ts\";"),
             None

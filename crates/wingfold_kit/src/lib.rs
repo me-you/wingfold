@@ -773,6 +773,8 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
     let mut wasm_of: BTreeMap<String, String> = BTreeMap::new();
     // Client module → the client modules it imports (in the app, and parts of the runtime).
     let mut client_imports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // The same for `import("…")`: loaded later, so not preloaded.
+    let mut client_later: BTreeMap<String, Vec<String>> = BTreeMap::new();
     // Rust server: the components wingfold_build compiles.
     let mut rust_components: Vec<serde_json::Value> = Vec::new();
 
@@ -960,10 +962,16 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                 // the same text inside a string or a comment stays as it is.
                 let on_server = dir.starts_with(&server);
                 let c = npm::rewrite_specifiers(&c, |spec| {
-                    if !on_server && !c.contains(&format!("import({spec:?})")) {
+                    if !on_server {
                         let from = slash(&Path::new("app").join(&out_rel));
+                        let later = c.contains(&format!("import({spec:?})"));
                         if let Some(to) = client_module(&from, spec) {
-                            client_imports.entry(from).or_default().push(to);
+                            let list = if later {
+                                &mut client_later
+                            } else {
+                                &mut client_imports
+                            };
+                            list.entry(from).or_default().push(to);
                         }
                     }
                     // @wingfold/runtime/react, /vue, /table: copied next to the runtime when used.
@@ -1224,6 +1232,22 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         .iter()
         .filter(|(_, f)| f.page.is_some() && f.server.is_none())
         .collect();
+    // What a source file imports, by its built client module.
+    let built_of: BTreeMap<&Path, &str> = rel_of
+        .iter()
+        .map(|(b, r)| (r.as_path(), b.as_str()))
+        .collect();
+    let imports = |rel: &Path| -> Vec<PathBuf> {
+        let Some(b) = built_of.get(rel) else {
+            return vec![];
+        };
+        [&client_imports, &client_later]
+            .iter()
+            .filter_map(|m| m.get(*b))
+            .flatten()
+            .filter_map(|to| rel_of.get(to).cloned())
+            .collect()
+    };
     let mut usage_classes = Vec::new();
     let mut usage_ids = Vec::new();
     for (_, f) in &page_routes {
@@ -1246,7 +1270,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                 add(e);
             }
         }
-        let (c, i) = prep.usage(&prep.reach(&roots));
+        let (c, i) = prep.usage(&prep.reach(&roots, &imports));
         usage_classes.push(c);
         usage_ids.push(i);
     }

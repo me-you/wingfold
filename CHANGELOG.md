@@ -26,6 +26,18 @@ project follows [Semantic Versioning](https://semver.org/).
 - Components that use only common events (`onclick`, `oninput`, …) no longer ship the code for the others when
   a bundler builds the app. Compiled components need the `@wingfold/runtime` of the same version.
 
+### Fixed
+
+- `export { a } from "./b.ts"`, `export * from "./b.ts"` and the like in an app's modules work: the build left the name of
+  the source file, and the server did not start.
+- `import("./Late.wf")` and `import("./b.ts")` load the built file, in scripts, templates and modules. They asked for the
+  source file, a 404.
+- Functions named `on…` in `{...obj}` on an element are its handlers. They were written into the page as attributes and
+  never called.
+- The styles of a component that an app reaches through a `.ts` module, `export … from` or `import()` are served.
+- A server-only module (`*.server.ts` and the like) that a module of the browser exports again stops the build, as an import does.
+- Server rendering with `@wingfold/vite` finds the components a component imports.
+
 ## [0.2.1] - 2026-12-28
 
 ### Fixed

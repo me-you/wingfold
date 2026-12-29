@@ -1416,6 +1416,7 @@ export default function Counter($$props) {
 
 - 読み書きの書き換え：`count` → `$.get(count)`、`count = v` → `$.set(…)`、`count++` → `$.update(…)`、`list.push(x)` → `$.mutate(list, …)`
 - 静的な HTML は `<template>` から一括複製。変化する箇所だけに effect を張る（仮想 DOM なし）
+- 要素の `{...obj}` は属性になり、`on…` という名前の関数はハンドラになる（オブジェクトが変わればハンドラも変わる）。要素の後ろに書いたものが優先（`<button {...props} onclick={…}>`）
 - バブルするよく使うイベント（`click`・`input`・`keydown`・`pointerdown` など）は、種類ごとに document へ1つだけ登録（委譲）する。それ以外（`focus`・`load`・`close`・`scroll`・独自イベントなど）は要素に直接登録する。どちらも `event.currentTarget` はハンドラを書いた要素で、変更はハンドラの直後に同期で反映する
     - 直接登録したハンドラは、委譲したハンドラより先に動くことがある（内側の要素に書いたものより先のこともある）。委譲したハンドラは、イベントが document に届いたときに動くため
     - サーバーで描画した画像の `load`・`error` は、ハイドレーションの前に起きていると届かない。`bind:this` で受けた要素の `img.complete` を `$effect` で確かめる
@@ -1448,6 +1449,8 @@ function summarize(list: Todo[]) {   // 同じファイルの関数はワーカ�
 
 ### 今の制限
 
+- あとから表示するコンポーネントは、`$state` ではなくふつうのオブジェクトに入れる：`lazy.Card = (await import("./Card.wf")).default; ready = true` として、`{#if ready}<lazy.Card />{/if}`
+- `.wf.ts` の `$state` を `.ts` から再エクスポートすると、そこから import したコンポーネントでは状態として扱われない。再エクスポートも `.wf.ts` で行う
 - 動的 JS は依存関係を実行時に追跡する。IR にある静的な依存関係は、静的 JS と WASM 出力が使う
 - `.wf.ts` から import した名前は、シグナルか普通の関数かをファイル単位では区別できないため、実行時に判定している
 - 一覧の書き換えは形で見分ける：`todos[i].done = …`・`todos[i] = x`（`i` は数値か変数）はその行だけ、`todos.splice(…)`・`push`・`sort` などは並びだけを `{#each}` に伝え、中身が変わった行だけを描き直す。それ以外の形のその場の書き換えは、一覧の全部の行を描き直す

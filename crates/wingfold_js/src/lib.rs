@@ -861,6 +861,7 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
         wasm: plan.as_ref(),
         selectors: Vec::new(),
         source: mapped.then_some(source),
+        keep_imports: opts.keep_imports,
     };
     gen.plan_rows();
     for b in &ir.template.blocks {
@@ -976,6 +977,8 @@ struct Gen<'a> {
     rows: HashMap<BlockId, direct::Rows>,
     /// The component's source, when expressions are marked for the source map.
     source: Option<&'a str>,
+    /// `import("./Card.wf")` in an expression stays as written.
+    keep_imports: bool,
 }
 
 fn is_ident(s: &str) -> bool {
@@ -1044,7 +1047,11 @@ impl Gen<'_> {
                 .find(e.code.as_str())?;
             Some(span.start + i as u32)
         });
-        match rewrite_expr_at(&code, &names, at.filter(|_| code == e.code)) {
+        let opts = RewriteOpts {
+            base: at.filter(|_| code == e.code),
+            keep_imports: self.keep_imports,
+        };
+        match rewrite_expr_at(&code, &names, opts) {
             Ok(c) => match at {
                 Some(at) if code != e.code => format!("{}({c}){}", map::written(at), map::none()),
                 _ => format!("({c})"),

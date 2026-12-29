@@ -118,7 +118,7 @@ They have to be the value of a variable: `return { n: $state(0) }` is an error (
 | Syntax | |
 |---|---|
 | `{expression}` | a value (HTML is escaped) |
-| `attr={expression}`, `attr="a {expression} b"`, `{attr}` (shorthand), `{...obj}` | attributes |
+| `attr={expression}`, `attr="a {expression} b"`, `{attr}` (shorthand), `{...obj}` | attributes (functions named `on…` in `{...obj}` are handlers; what comes later on the element wins) |
 | `onclick={(e) => …}` | events (`oninput`, `onsubmit` and so on alike; `e` has the DOM type) |
 | `bind:value={x}`, `bind:checked={x}` | ties an input to a `$state` (a variable name only; `bind:value={o.a}` is not allowed) |
 | `<select bind:value={x}>`, `<select value={x}>` | chooses the option with that value, also when the options come from `{#each}` or arrive later; do not set `selected` on the options. With `multiple`, `x` is an array (`$state<string[]>([])`). The user's choice is a string |

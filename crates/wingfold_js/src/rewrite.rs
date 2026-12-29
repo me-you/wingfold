@@ -287,6 +287,16 @@ impl<'n> Rewriter<'n> {
 }
 
 impl Rewriter<'_> {
+    /// A specifier in place: the source file's built one.
+    fn built_source(&mut self, source: &StringLiteral) {
+        if self.opts.keep_imports {
+            return;
+        }
+        if let Some(n) = rewrite_import_source(source.value.as_str().unwrap_or_default()) {
+            self.replace(source.span.start, source.span.end, format!("{n:?}"));
+        }
+    }
+
     /// `$derived.heavy(expr)`: records what a worker would run and passes it on
     /// (`$heavy.derived_heavy(() => (…), $hj<n>, () => [$.get(a), …])`; `$hj<n>` is
     /// defined at module level, `null` when the expression stays here).
@@ -841,6 +851,28 @@ impl<'a, 'n> Visit<'a> for Rewriter<'n> {
         }
     }
 
+    // `export { a } from "./b.ts"`, `export * from "./b.ts"`: the built file, as an import's.
+    // (`export type … from` is gone once the types are removed.)
+    fn visit_export_from_declaration(&mut self, it: &ExportFromDeclaration<'a>) {
+        if !it.export_kind.is_type() {
+            self.built_source(&it.source);
+        }
+    }
+
+    fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
+        if !it.export_kind.is_type() {
+            self.built_source(&it.source);
+        }
+    }
+
+    // `import("./Late.wf")`, wherever it is. A computed name is the program's own.
+    fn visit_import_expression(&mut self, it: &ImportExpression<'a>) {
+        if let Expression::StringLiteral(s) = &it.source {
+            self.built_source(s);
+        }
+        walk::walk_import_expression(self, it);
+    }
+
     // Types never contain signal reads.
     fn visit_ts_type(&mut self, _it: &TSType<'a>) {}
     fn visit_ts_type_parameter_instantiation(&mut self, _it: &TSTypeParameterInstantiation<'a>) {}
@@ -854,27 +886,29 @@ pub struct Rewritten {
 }
 
 /// Rewrites a template expression. `names` are the signals in scope.
+#[cfg(test)]
 pub fn rewrite_expr(code: &str, names: &HashSet<String>) -> Result<String, String> {
-    rewrite_expr_at(code, names, None)
+    rewrite_expr_at(code, names, RewriteOpts::default())
 }
 
-/// `rewrite_expr` for code at byte `base` of the source (marked for the source map).
+/// `rewrite_expr` with options; `opts.base`: the byte of the source the code is at (marked for the source map).
 pub fn rewrite_expr_at(
     code: &str,
     names: &HashSet<String>,
-    base: Option<u32>,
+    opts: RewriteOpts,
 ) -> Result<String, String> {
     let alloc = Allocator::default();
     let expr = Parser::new(&alloc, code, SourceType::ts())
         .parse_expression()
         .map_err(|d| d.errors().next().map(|e| e.to_string()).unwrap_or_default())?;
     let mut r = Rewriter::new(code, names, Mode::Expr);
-    r.opts.base = base;
+    r.opts = opts;
     r.visit_expression(&expr);
     Ok(r.apply().0)
 }
 
 /// Rewrites a whole script or module.
+#[cfg(test)]
 pub fn rewrite_program(
     code: &str,
     names: &HashSet<String>,
@@ -883,6 +917,7 @@ pub fn rewrite_program(
     rewrite_program_with(code, names, mode, None)
 }
 
+#[cfg(test)]
 pub fn rewrite_program_with(
     code: &str,
     names: &HashSet<String>,
@@ -1029,6 +1064,37 @@ mod tests {
 
     fn names(n: &[&str]) -> HashSet<String> {
         n.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn built_files_are_named_everywhere() {
+        let n = HashSet::new();
+        let src = "import A from './A.wf';\nexport { more } from './more.ts';\nexport * from \"./all.wf.ts\";\nexport * as ns from './ns.ts';\nexport type { T } from './types.ts';\nexport { x } from 'pkg';\nconst late = () => import('../lib/Late.wf').then(() => import('./b.ts'));\nconst own = (n) => import(n);\ntype L = import('./types.ts').T;\n";
+        let r = rewrite_program(src, &n, Mode::Module).unwrap().code;
+        for want in [
+            "import A from \"./A.js\"",
+            "export { more } from \"./more.js\"",
+            "export * from \"./all.js\"",
+            "export * as ns from \"./ns.js\"",
+            "export type { T } from './types.ts'",
+            "from 'pkg'",
+            "import(\"../lib/Late.js\").then(() => import(\"./b.js\"))",
+            "import(n)",
+            "import('./types.ts').T",
+        ] {
+            assert!(r.contains(want), "{want}\n{r}");
+        }
+        let keep = RewriteOpts {
+            keep_imports: true,
+            ..Default::default()
+        };
+        let kept = rewrite_program_full(src, &n, Mode::Module, None, false, keep).unwrap();
+        assert_eq!(kept.code, src);
+        let e = "async () => { await import('./Late.wf') }";
+        assert!(rewrite_expr(e, &n)
+            .unwrap()
+            .contains("import(\"./Late.js\")"));
+        assert_eq!(rewrite_expr_at(e, &n, keep).unwrap(), e);
     }
 
     #[test]
