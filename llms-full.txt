@@ -37,7 +37,7 @@ wingfold check app --types          # Wingfold errors and TypeScript errors (at 
 wingfold check app --types --json   # the same as one JSON object on stdout (for AI and tools; exit code 1 on errors)
 wingfold fmt app                    # re-indents the markup (--check only checks)
 wingfold convert src/components --out app/lib --json  # Vue .vue and React .jsx/.tsx to .wf (the report has the shape of wingfold check --json)
-npm test                            # tests/*.test.ts (node --test with @wingfold/kit/test; see "Tests" below)
+npm test                            # tests/*.test.ts (wingfold test, with node:test and @wingfold/kit/test; see "Tests" below)
 ```
 
 `wf` is a short alias of `wingfold`.
@@ -118,7 +118,7 @@ They have to be the value of a variable: `return { n: $state(0) }` is an error (
 | Syntax | |
 |---|---|
 | `{expression}` | a value (HTML is escaped) |
-| `attr={expression}`, `attr="a {expression} b"`, `{attr}` (shorthand), `{...obj}` | attributes |
+| `attr={expression}`, `attr="a {expression} b"`, `{attr}` (shorthand), `{...obj}` | attributes (functions named `on…` in `{...obj}` are handlers; what comes later on the element wins) |
 | `onclick={(e) => …}` | events (`oninput`, `onsubmit` and so on alike; `e` has the DOM type) |
 | `bind:value={x}`, `bind:checked={x}` | ties an input to a `$state` (a variable name only; `bind:value={o.a}` is not allowed) |
 | `<select bind:value={x}>`, `<select value={x}>` | chooses the option with that value, also when the options come from `{#each}` or arrive later; do not set `selected` on the options. With `multiple`, `x` is an array (`$state<string[]>([])`). The user's choice is a string |
@@ -518,7 +518,7 @@ export const run = command({ days: v.int({ min: 1 }).default(30), dryRun: v.bool
 
 ### Tests (`@wingfold/kit/test`)
 
-Calls the same build as production inside the test process (no server is started). `npm test` = `node --test` (`.ts` runs as it is on Node 22.18 and later). A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
+Calls the same build as production inside the test process (no server is started). `npm test` = `wingfold test`: `*.test.ts` files written with `node:test`, the app built once (Node 22.18 or later; `wingfold test <file>`, `--name <text>`, `--frontend` for the tests that call `render(…)`, `--backend` for the others; `--watch`; exit code 2 when nothing could run). With a Rust server it also runs `cargo test`, and `testApp()` calls the Rust program (`load`, actions and commands are tested in `src/tests.rs`). Each file has its own copy of the app's modules, its own page and `process.env`. A component's `fetch("/api/…")` reaches the same app. The DOM is jsdom (`npm i -D jsdom`).
 
 ```ts
 // tests/app.test.ts
@@ -557,6 +557,15 @@ test("a component", async () => {
   assert.equal(c.text, "Clicks: 2");
   c.destroy();
 });
+```
+
+Without Kit, a test file imports the component itself (`wingfold test` compiles it):
+
+```ts
+import { render } from "@wingfold/runtime/testing";
+import Counter from "../src/Counter.wf";
+
+const c = await render(Counter, { start: 1 }); // the same handle as app.render
 ```
 
 ---

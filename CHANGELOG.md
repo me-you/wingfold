@@ -6,10 +6,37 @@ project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `wingfold test` runs the tests of a project, with or without Kit. Test files import `.wf` components as they are and
+  share processes, and still each file has its own copy of the project's modules, page and environment. Tests written for
+  `node --test` run as they are. `--frontend` and `--backend` run one side only, `--name` the tests of a name. `npm test`
+  of new apps uses it. `--watch` runs them again after each change. With a Rust server it runs `cargo test` too, and
+  `testApp()` calls the server's own program, also from a component's `fetch`.
+- `@wingfold/runtime/testing`: `render(Component, props)` mounts a component in a test, to click, type and read. It works in
+  `wingfold test` and, with `@wingfold/vite`, in Vitest.
+- `wingfold create --ci github` writes a workflow that checks and tests the app, with its database.
+
+### Changed
+
+- The published `wingfold` binaries are about a third smaller.
+- Kit's production build serves only the parts of the runtime an app uses: 7.0 KB instead of 8.9 KB (brotli) for a new
+  app. A build with `--no-hash` keeps all of it.
+- Production builds, Kit's and those with `@wingfold/vite`, leave out the hooks of the debug panel.
+- Components that use only common events (`onclick`, `oninput`, …) no longer ship the code for the others when
+  a bundler builds the app. Compiled components need the `@wingfold/runtime` of the same version.
+
 ### Fixed
 
-- Server rendering with the Vite plugin now loads imported components such as `./Card.wf`.
-  The compiler used to ask Vite for `./Card.js` even with `keepImports: true`.
+- `export { a } from "./b.ts"`, `export * from "./b.ts"` and the like in an app's modules work: the build left the name of
+  the source file, and the server did not start.
+- `import("./Late.wf")` and `import("./b.ts")` load the built file, in scripts, templates and modules. They asked for the
+  source file, a 404.
+- Functions named `on…` in `{...obj}` on an element are its handlers. They were written into the page as attributes and
+  never called.
+- The styles of a component that an app reaches through a `.ts` module, `export … from` or `import()` are served.
+- A server-only module (`*.server.ts` and the like) that a module of the browser exports again stops the build, as an import does.
+- Server rendering with `@wingfold/vite` finds the components a component imports.
 
 ## [0.2.1] - 2026-12-28
 

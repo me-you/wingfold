@@ -27,6 +27,7 @@ mod direct;
 mod heavy;
 mod map;
 mod rewrite;
+mod shake;
 mod ssr;
 mod strip;
 
@@ -42,6 +43,7 @@ use wingfold_syntax::{Document, Script, ScriptKind, Span};
 pub use css::scope_css;
 pub use rewrite::rewrite_import_source;
 use rewrite::{rewrite_expr_at, rewrite_program_full, Mode, RewriteOpts, WasmHooks};
+pub use shake::{imported_names, keep_exports};
 pub use strip::{compile_jsx, minify, strip_types};
 use wingfold_wasm::WasmPlan;
 
@@ -859,6 +861,7 @@ fn compile_component_inner(source: &str, name: &str, opts: &JsOptions) -> JsOutp
         wasm: plan.as_ref(),
         selectors: Vec::new(),
         source: mapped.then_some(source),
+        keep_imports: opts.keep_imports,
     };
     gen.plan_rows();
     for b in &ir.template.blocks {
@@ -974,6 +977,8 @@ struct Gen<'a> {
     rows: HashMap<BlockId, direct::Rows>,
     /// The component's source, when expressions are marked for the source map.
     source: Option<&'a str>,
+    /// `import("./Card.wf")` in an expression stays as written.
+    keep_imports: bool,
 }
 
 fn is_ident(s: &str) -> bool {
@@ -1042,7 +1047,11 @@ impl Gen<'_> {
                 .find(e.code.as_str())?;
             Some(span.start + i as u32)
         });
-        match rewrite_expr_at(&code, &names, at.filter(|_| code == e.code)) {
+        let opts = RewriteOpts {
+            base: at.filter(|_| code == e.code),
+            keep_imports: self.keep_imports,
+        };
+        match rewrite_expr_at(&code, &names, opts) {
             Ok(c) => match at {
                 Some(at) if code != e.code => format!("{}({c}){}", map::written(at), map::none()),
                 _ => format!("({c})"),
@@ -1354,7 +1363,8 @@ impl Gen<'_> {
                 {
                     let _ = writeln!(
                         out,
-                        "  $.event({el}, {event:?}, () => () => $engine.wasm_call($i, {h}));"
+                        "  $.{}({el}, {event:?}, () => () => $engine.wasm_call($i, {h}));",
+                        event_fn(event)
                     );
                     continue;
                 }
@@ -1381,7 +1391,7 @@ impl Gen<'_> {
                         }
                         None => self.x(handler, locals, span),
                     };
-                    format!("$.event({el}, {event:?}, () => {h});")
+                    format!("$.{}({el}, {event:?}, () => {h});", event_fn(event))
                 }
                 BindingKind::Spread { value } => {
                     format!("$.spread({el}, () => {});", self.x(value, locals, span))
@@ -1685,9 +1695,67 @@ pub fn compile_module(source: &str, file_name: &str, opts: &JsOptions) -> JsOutp
     }
 }
 
+/// Events the runtime listens to on the document (the same list as `DELEGATED` in packages/runtime/src/index.ts;
+/// a test compares them). Any other is attached to its element.
+const DELEGATED: [&str; 22] = [
+    "beforeinput",
+    "change",
+    "click",
+    "contextmenu",
+    "dblclick",
+    "focusin",
+    "focusout",
+    "input",
+    "keydown",
+    "keyup",
+    "mousedown",
+    "mousemove",
+    "mouseout",
+    "mouseover",
+    "mouseup",
+    "pointerdown",
+    "pointermove",
+    "pointerout",
+    "pointerover",
+    "pointerup",
+    "reset",
+    "submit",
+];
+
+/// The runtime function that attaches a handler of this event.
+fn event_fn(event: &str) -> &'static str {
+    if DELEGATED.contains(&event) {
+        "event_doc"
+    } else {
+        "event_on"
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn events_the_runtime_delegates() {
+        // (Not there when the crate is tested on its own.)
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/runtime/src/index.ts"
+        );
+        let Ok(ts) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let list = ts
+            .split("const DELEGATED")
+            .nth(1)
+            .unwrap()
+            .split("]);")
+            .next()
+            .unwrap();
+        let names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+        assert_eq!(names, DELEGATED);
+        assert!(js("<input onfocus={() => 1} />").contains("$.event_on("));
+    }
 
     fn js(src: &str) -> String {
         let out = compile_component(
@@ -1746,7 +1814,7 @@ async function f() { await 0; n = 5; console.log(d) }</script><button onclick={f
         );
         assert!(code.contains("let count = $.state(0)"), "{code}");
         assert!(
-            code.contains("$.event($e0, \"click\", () => (() => $.update(count, 1)))"),
+            code.contains("$.event_doc($e0, \"click\", () => (() => $.update(count, 1)))"),
             "{code}"
         );
         assert!(

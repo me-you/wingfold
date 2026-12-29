@@ -33,6 +33,7 @@ The output of `wingfold build` works with any bundler (Vite, esbuild, Rollup, Bu
 | `@wingfold/runtime` | `mount`, `hydrate`, `flush` and what compiled components use |
 | `@wingfold/runtime/engine`, `/engine-worker`, `/heavy` | Parts that compiled components import when they need them: static JS and WebAssembly, `<script worker>`, `$derived.heavy` |
 | `@wingfold/runtime/spa` | A router that runs in the browser alone: `createRouter`, `lazy` |
+| `@wingfold/runtime/testing` | Components in tests: `render` (for `wingfold test`, Vitest and others) |
 | `@wingfold/runtime/spa/testing` | The route without a router, for tests and tools: `setRoute`, `peekRoute` |
 | `@wingfold/runtime/server` | Server rendering for components built with `wingfold build --ssr`: `context` |
 | `@wingfold/runtime/react`, `@wingfold/runtime/vue` | React and Vue components inside Wingfold (islands) |

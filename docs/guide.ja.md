@@ -324,6 +324,74 @@ export default defineConfig({ plugins: [wingfold()] });
 コンパイラは [`@wingfold/compiler`](https://github.com/me-you/wingfold/tree/main/packages/compiler)。WebAssembly のモジュール（3.9 MB、圧縮して 1.1 MB）なので、環境ごとに入れ分けるものはない。
 `keepImports: true` を指定すると、`server: true` のときも `./Card.wf` や `./store.wf.ts` などのパスはそのまま残り、バンドラーが解決する。Vite プラグインは `keepImports` を自動で有効にする。
 
+## テスト（`wingfold test`）
+
+テストは Node に付いている `node:test` で書く。テストのファイルからコンポーネントをそのまま import し、`render` でページ（jsdom：`npm i -D jsdom`）に描画する。
+
+```ts
+// tests/counter.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { render } from "@wingfold/runtime/testing";
+import Counter from "../src/Counter.wf";
+
+test("クリックで 1 増える", async () => {
+  const c = await render(Counter, { start: 1 });
+  await c.click("button");            // type・fire・find・findAll・text・html・tick・destroy
+  assert.equal(c.text, "Clicks: 2");
+});
+```
+
+- コンポーネント・`.wf.ts`・TypeScript は、前もってビルドしなくてよい。スタイルのファイルは空、アセット（`logo.svg`）はそのアドレスになり、import の拡張子は省ける。Vite の設定の別名やプラグインは効かないので、それを使うプロジェクトは Vitest と `@wingfold/vite` でテストする（`render` は同じように使える）
+- コンポーネントの `fetch` に答えるには、テストの中で `globalThis.fetch` を差し替える。ファイルが終わると元に戻る
+- Kit のアプリのリクエスト・ページ・アクションは `testApp()` で試す（Kit の章の「テスト」）。`app.render` が、そのビルドのコンポーネントを描画する
+
+```sh
+wingfold test                       # プロジェクトの *.test.ts / .mts / .js / .mjs すべて
+wingfold test tests/users.test.ts   # ファイルかフォルダ
+wingfold test --frontend            # 部品を描画するテストだけ
+wingfold test --backend             # それ以外だけ：リクエスト、ページ、load、アクション、コマンド
+wingfold test --watch               # 変更のたびに動かす（テストのファイルだけの変更なら、そのファイルだけ）
+wingfold test --name "sign in"      # テスト名で絞る。--name "/^sign/i" も可
+```
+
+コンポーネントのコンパイル（Kit のアプリではビルド）は 1 回だけで、ファイルごとにプロセスを作る代わりに、少ないプロセスで 1 ファイルずつ順に動かす。それでも、どのファイルもまっさらな状態から始まる。
+
+| ファイルごとに元に戻すもの | 方法 |
+|---|---|
+| プロジェクトとアプリのモジュール（ストア、変数、DB の接続） | ファイルごとに読み直す |
+| `document`・`window`・`localStorage` | 描画するファイルごとに新しいページ |
+| ファイルの一番上の `before`・`beforeEach` など | そのファイルのテストだけに効く |
+| `process.env`・現在のフォルダ・`node:test` のモック | ファイルの前の状態に戻す |
+
+自分で `globalThis` に置いたものと、npm パッケージの中の状態は残る。困るファイルは、先頭のコメント `// @wingfold-test isolate` で別のプロセスにできる。
+
+- `--frontend` は `render(…)` を呼ぶテスト、`--backend` はそれ以外のテストを動かす。1 つのファイルに両方があっても、テストごとに分かれる。2 つを合わせると全テストがちょうど 1 回ずつ動くので、CI で 2 つのジョブに分けられる。補助の関数を通して描画するテストは、テストの中に `render(…)` がないのでバックエンドになる。その場合はファイルの先頭に `// @wingfold-test frontend`（または `backend`）と書くと、ファイル全体の扱いが決まる
+- `--isolate`：全ファイルを別々のプロセスで。`--workers <n>`：同時に動かす数（既定はファイル数とコア数から。`TEST_DATABASE_URL` があるときは、同じ DB を使うので 1。並べて動かす方法は下に）。`--app <dir>`：アプリのフォルダ（`app`）。`--reporter <名前>`：`node:test` のレポーター（`spec`・`dot`・`tap`・`junit`）かパッケージ
+- 終了コード：0 = 全部成功、1 = 失敗したテストがある、2 = 動かせなかった（ビルドのエラー、テストのファイルがない、`--name` に合うテストがない）
+- Node.js 22.18 以上が要る。Bun では `bun test` を使う
+- GitHub Actions では、失敗したテストがプルリクエストの該当の行に表示される。`wingfold create my-app --ci github` で、確認とテストを行うワークフローができる（`--db` のデータベース付き）。ほかの CI では `npm ci` と `npm test` だけでよい
+
+**Rust サーバー**では、`wingfold test` がテストのファイルのあとに `cargo test` も動かす（`--frontend`：描画するテストだけ。`--backend`：`cargo test` とそれ以外のテスト。ファイルを指定したとき：そのファイルだけ）。新しいアプリには、コンポーネントの `tests/counter.test.ts`（最初に `npm install`）と `src/tests.rs` が入っている。テストのファイルの `testApp()` は、サーバーのプログラムをファイルごとに起動する。コンポーネントの `fetch("/api/…")`・`app.get`・`app.page` は Rust のコードに届く。`load`・アクション・コマンドは Rust でテストする。
+
+**データベースのテストを並べて動かす**：`WF_TEST_WORKER` は、1 から `--workers` までの、同時に動くほかのプロセスと重ならない番号。番号ごとにデータベースを分け、`--workers` で数を指定する。
+
+```ts
+// tests/database.ts：このプロセスの DATABASE_URL。テストの before() で使う
+import postgres from "postgres";
+
+export async function testDatabase(): Promise<string> {
+  const url = new URL(process.env.TEST_DATABASE_URL!);
+  url.pathname += `_${process.env.WF_TEST_WORKER ?? 1}`;
+  const admin = postgres(process.env.TEST_DATABASE_URL!);
+  await admin.unsafe(`CREATE DATABASE "${url.pathname.slice(1)}"`).catch((e) => {
+    if (e.code !== "42P04") throw e; // （もうある）
+  });
+  await admin.end();
+  return url.href;
+}
+```
+
 ## Kit（サーバーレンダリング・ルーター・API）
 
 `wingfold kit build app --out dist` で、ルートのフォルダからサーバーとクライアントの両方を作る。SvelteKit と同じファイルの置き方：
@@ -864,7 +932,7 @@ server-timing: hooks;dur=0.49, middleware-1;dur=0.41, load-layout-1;dur=0.01, lo
 
 ### テスト（`@wingfold/kit/test`）
 
-アプリを**本番と同じビルドのまま、テストのプロセスの中で**呼ぶ。サーバーもポートも使わないので速く、並べて走らせても衝突しない。`node --test`・Vitest・Bun のテストのどれからでも使える（`wingfold create` の雛形は `npm test` = `node --test` と `tests/app.test.ts` 入り）。
+アプリを**本番と同じビルドのまま、テストのプロセスの中で**呼ぶ。サーバーもポートも使わないので速く、並べて走らせても衝突しない。テストは `node:test` で書き、**`wingfold test`** で動かす（`wingfold create` の雛形は `npm test` = `wingfold test` と `tests/app.test.ts` 入り）。`node --test`・Vitest・Bun のテストでも使える。
 
 ```ts
 import { testApp } from "@wingfold/kit/test";
@@ -883,6 +951,7 @@ await c.click("button");                           // type・fire・find・findA
 
 - しくみ：`wingfold kit build` に `--no-hash` を足し（コンポーネントを元のパスで見つけるため）、そのビルドの `fetch` の入口（`packages/kit/src/fetch.ts`。Workers のアダプターと共通にした）を直接呼ぶ。ブラウザ用のモジュールが読む `/_wf/…` は Node のモジュールのフック（`module.registerHooks`、古い Node では `module.register`）でビルドのフォルダに向ける
 - 描画したコンポーネントの `fetch("/api/…")` は、それを描画した `testApp()` に届く（Cookie も共通）ので、1 つのテストで複数のアプリやセッションを使える。イベントは `click`・`type`・`fire` で送る（要素に直接送ったイベントから始まる `fetch` は、最後に作った `testApp()` に届く）。WebAssembly のコンポーネントの `.wasm` はビルドから読む。DOM は、テストが用意したもの（happy-dom など）がなければ jsdom を使う
+- Bun で jsdom 31 を使うには Bun 1.5 以上が要る。Bun 1.4 では `render()` が `undiciInterceptors.decompress is not a function` で失敗する（Bun 内蔵の `undici` にまだないため）。Bun を上げるか、jsdom 30 を使う
 - `testApp({ env })` は環境変数を `process.env` に入れてからアプリを読み込む。`build: false` で既存のビルドを使う。`app`・`out`・`cwd` も指定できる
 - 中身はVanilla JS（`packages/kit/test/index.js`、型は `index.d.ts`）：Node は `node_modules` の中の `.ts` の型を外さないため
 
@@ -1103,6 +1172,7 @@ export const cache: PageCache = { maxAge: 60, staleWhileRevalidate: 600, vary: [
 `wingfold kit build` は、クライアントのファイルを小さくして出す（`--no-minify`・`--no-compress` で止められる）。
 
 - **minify**：クライアントの `.js` をすべて oxc で圧縮する（不要な空白・名前の短縮・定数の畳み込み。export の名前とプロパティ名はそのまま）。ハッシュの前に行うので、名前は圧縮後の内容から付く
+- **アプリが使うランタイムだけ**：共通の `runtime/index.js` に入るのは、アプリのどれかのモジュールが import する関数だけ。それまで使っていなかった機能（`bind:value` の `<select>` など）を初めて使うとこのファイルが変わるので、ブラウザはデプロイのあとに取り直す。`--no-hash`・`--no-minify` では全部が入る
 - **brotli と gzip の事前圧縮**：`dist/client` の `.js`・`.wasm`・`.html`・`.json`・`.css`・`.svg` などの横に、`.br`（brotli 最高圧縮）と `.gz`（gzip 最高圧縮）を書く。小さすぎて得にならないファイルは書かない
 - Node・Bun・Deno は、`Accept-Encoding` に `br`（なければ `gzip`）があれば圧縮済みのファイルを `Content-Encoding` 付きで返す（`Vary: Accept-Encoding`）。リクエストのたびに圧縮しないので CPU を使わない
 - Workers では Cloudflare が自分で圧縮するので、`.br`・`.gz` は `.assetsignore` でアップロードから外す
@@ -1347,6 +1417,7 @@ export default function Counter($$props) {
 
 - 読み書きの書き換え：`count` → `$.get(count)`、`count = v` → `$.set(…)`、`count++` → `$.update(…)`、`list.push(x)` → `$.mutate(list, …)`
 - 静的な HTML は `<template>` から一括複製。変化する箇所だけに effect を張る（仮想 DOM なし）
+- 要素の `{...obj}` は属性になり、`on…` という名前の関数はハンドラになる（オブジェクトが変わればハンドラも変わる）。要素の後ろに書いたものが優先（`<button {...props} onclick={…}>`）
 - バブルするよく使うイベント（`click`・`input`・`keydown`・`pointerdown` など）は、種類ごとに document へ1つだけ登録（委譲）する。それ以外（`focus`・`load`・`close`・`scroll`・独自イベントなど）は要素に直接登録する。どちらも `event.currentTarget` はハンドラを書いた要素で、変更はハンドラの直後に同期で反映する
     - 直接登録したハンドラは、委譲したハンドラより先に動くことがある（内側の要素に書いたものより先のこともある）。委譲したハンドラは、イベントが document に届いたときに動くため
     - サーバーで描画した画像の `load`・`error` は、ハイドレーションの前に起きていると届かない。`bind:this` で受けた要素の `img.complete` を `$effect` で確かめる
@@ -1379,6 +1450,8 @@ function summarize(list: Todo[]) {   // 同じファイルの関数はワーカ�
 
 ### 今の制限
 
+- あとから表示するコンポーネントは、`$state` ではなくふつうのオブジェクトに入れる：`lazy.Card = (await import("./Card.wf")).default; ready = true` として、`{#if ready}<lazy.Card />{/if}`
+- `.wf.ts` の `$state` を `.ts` から再エクスポートすると、そこから import したコンポーネントでは状態として扱われない。再エクスポートも `.wf.ts` で行う
 - 動的 JS は依存関係を実行時に追跡する。IR にある静的な依存関係は、静的 JS と WASM 出力が使う
 - `.wf.ts` から import した名前は、シグナルか普通の関数かをファイル単位では区別できないため、実行時に判定している
 - 一覧の書き換えは形で見分ける：`todos[i].done = …`・`todos[i] = x`（`i` は数値か変数）はその行だけ、`todos.splice(…)`・`push`・`sort` などは並びだけを `{#each}` に伝え、中身が変わった行だけを描き直す。それ以外の形のその場の書き換えは、一覧の全部の行を描き直す

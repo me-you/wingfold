@@ -137,7 +137,7 @@ test("wingfold create --db postgres (TypeScript): migrate, test, build, serve on
   };
   run("install");
   run("run", "db:migrate");
-  assert.match(run("test"), /^# skipped 0$/m, "the database tests ran");
+  assert.match(run("test"), /^ℹ skipped 0$/m, "the database tests ran");
   run("run", "build");
   assert.ok(!existsSync(join(dir, "dist/client/_wf/npm/drizzle-orm")), "the ORM stays on the server");
   const server = spawn(process.execPath, ["dist/server/node.js"], { cwd: dir, env: { ...penv, PORT: "3233" }, stdio: "ignore" });

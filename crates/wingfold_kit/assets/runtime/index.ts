@@ -763,15 +763,34 @@ export function put_attr(el: Node, name: string, v: unknown): void {
   }
 }
 
+/**
+ * `{...obj}` on an element: attributes, and handlers (`onclick: () => …`). What is written later on
+ * the element wins, as in an object: `known` are the events it had before this spread, so one that a
+ * later `onclick={…}` has is left alone, and the handler of an earlier one runs while `obj` has none.
+ */
 export function spread(el: Node, fn: () => Record<string, unknown>): void {
   let prev: string[] = [];
+  const known = Object.getOwnPropertySymbols(el);
+  const events = new Set<string>();
   effect(() => {
     const obj = fn() ?? {};
     for (const k of prev) if (!(k in obj)) (el as Element).removeAttribute(k);
     prev = Object.keys(obj);
     for (const k of prev) {
       const v = obj[k];
-      if (v == null || v === false) (el as Element).removeAttribute(k);
+      if (typeof v === "function" && k.startsWith("on") && !events.has(k)) {
+        events.add(k);
+        const type = k.slice(2);
+        const before = (el as any)[handlers[type]] as (() => unknown) | undefined;
+        // Read as the event comes: the handler may have changed, or gone.
+        if (!before || known.includes(handlers[type])) {
+          event(el, type, () => {
+            const now = fn() ?? {};
+            return k in now ? now[k] : before?.();
+          });
+        }
+      }
+      if (v == null || v === false || typeof v === "function") (el as Element).removeAttribute(k);
       else (el as Element).setAttribute(k, v === true ? "" : String(v));
     }
   });
@@ -784,8 +803,11 @@ const delegated = new WeakMap<Document, Set<string>>();
  */
 const handlers: Record<string, symbol> = {};
 
-/** Events that bubble and are common enough to share one listener. Any other is attached to its element. */
-const DELEGATED = new Set([
+/**
+ * Events that bubble and are common enough to share one listener. Any other is attached to its element.
+ * The compiler has the same list (`DELEGATED` in wingfold_js) and calls `event_doc` or `event_on` itself.
+ */
+const DELEGATED = /* @__PURE__ */ new Set([
   "beforeinput", "change", "click", "contextmenu", "dblclick", "focusin", "focusout", "input",
   "keydown", "keyup", "mousedown", "mousemove", "mouseout", "mouseover", "mouseup",
   "pointerdown", "pointermove", "pointerout", "pointerover", "pointerup", "reset", "submit",
@@ -802,30 +824,38 @@ function call(el: Node, ev: Event, h: unknown): void {
   }
 }
 
-/** `onclick={…}`: one listener per event type on the document, or (not in `DELEGATED`) one on the element. */
+/** An event whose type is known only here (WebAssembly's blocks, components compiled before 0.3). */
 export function event(el: Node, type: string, getHandler: () => unknown): void {
+  (DELEGATED.has(type) ? event_doc : event_on)(el, type, getHandler);
+}
+
+/** `onfocus={…}`: one listener on the element. */
+export function event_on(el: Node, type: string, getHandler: () => unknown): void {
   const key = (handlers[type] ??= Symbol(type));
   const known = key in el;
   (el as any)[key] = getHandler;
-  if (!DELEGATED.has(type)) {
-    if (known) return;
-    const run = (ev: Event) => {
-      // An `$effect` may cause the event (`input.focus()`): it does not depend on what the
-      // handler reads, and what the handler changed is shown after it.
-      untrack(() => call(el, ev, (el as any)[key]()));
-      if (!current) flush();
-    };
-    el.addEventListener(type, (ev) => {
-      if (!writing) return run(ev);
-      // Caused by the runtime's own write (a custom element's event as it is placed, Chrome's
-      // `blur` as a focused field is removed): a handler in the middle of an update could change
-      // what is being written, so it runs right after it, unless the element is gone.
-      queueMicrotask(() => {
-        if (el.isConnected) run(ev);
-      });
+  if (known) return;
+  const run = (ev: Event) => {
+    // An `$effect` may cause the event (`input.focus()`): it does not depend on what the
+    // handler reads, and what the handler changed is shown after it.
+    untrack(() => call(el, ev, (el as any)[key]()));
+    if (!current) flush();
+  };
+  el.addEventListener(type, (ev) => {
+    if (!writing) return run(ev);
+    // Caused by the runtime's own write (a custom element's event as it is placed, Chrome's
+    // `blur` as a focused field is removed): a handler in the middle of an update could change
+    // what is being written, so it runs right after it, unless the element is gone.
+    queueMicrotask(() => {
+      if (el.isConnected) run(ev);
     });
-    return;
-  }
+  });
+}
+
+/** `onclick={…}`: one listener per event type, on the document. */
+export function event_doc(el: Node, type: string, getHandler: () => unknown): void {
+  const key = (handlers[type] ??= Symbol(type));
+  (el as any)[key] = getHandler;
   const doc = document;
   let types = delegated.get(doc);
   if (!types) delegated.set(doc, (types = new Set()));

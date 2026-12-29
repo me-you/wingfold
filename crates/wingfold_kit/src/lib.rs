@@ -773,6 +773,8 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
     let mut wasm_of: BTreeMap<String, String> = BTreeMap::new();
     // Client module → the client modules it imports (in the app, and parts of the runtime).
     let mut client_imports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    // The same for `import("…")`: loaded later, so not preloaded.
+    let mut client_later: BTreeMap<String, Vec<String>> = BTreeMap::new();
     // Rust server: the components wingfold_build compiles.
     let mut rust_components: Vec<serde_json::Value> = Vec::new();
 
@@ -960,10 +962,16 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                 // the same text inside a string or a comment stays as it is.
                 let on_server = dir.starts_with(&server);
                 let c = npm::rewrite_specifiers(&c, |spec| {
-                    if !on_server && !c.contains(&format!("import({spec:?})")) {
+                    if !on_server {
                         let from = slash(&Path::new("app").join(&out_rel));
+                        let later = c.contains(&format!("import({spec:?})"));
                         if let Some(to) = client_module(&from, spec) {
-                            client_imports.entry(from).or_default().push(to);
+                            let list = if later {
+                                &mut client_later
+                            } else {
+                                &mut client_imports
+                            };
+                            list.entry(from).or_default().push(to);
                         }
                     }
                     // @wingfold/runtime/react, /vue, /table: copied next to the runtime when used.
@@ -1224,6 +1232,22 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         .iter()
         .filter(|(_, f)| f.page.is_some() && f.server.is_none())
         .collect();
+    // What a source file imports, by its built client module.
+    let built_of: BTreeMap<&Path, &str> = rel_of
+        .iter()
+        .map(|(b, r)| (r.as_path(), b.as_str()))
+        .collect();
+    let imports = |rel: &Path| -> Vec<PathBuf> {
+        let Some(b) = built_of.get(rel) else {
+            return vec![];
+        };
+        [&client_imports, &client_later]
+            .iter()
+            .filter_map(|m| m.get(*b))
+            .flatten()
+            .filter_map(|to| rel_of.get(to).cloned())
+            .collect()
+    };
     let mut usage_classes = Vec::new();
     let mut usage_ids = Vec::new();
     for (_, f) in &page_routes {
@@ -1246,7 +1270,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
                 add(e);
             }
         }
-        let (c, i) = prep.usage(&prep.reach(&roots));
+        let (c, i) = prep.usage(&prep.reach(&roots, &imports));
         usage_classes.push(c);
         usage_ids.push(i);
     }
@@ -1605,17 +1629,25 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         matcher(&paths)
     );
     let support = (|| -> Result<(), String> {
+        // Without `wingfold kit dev`, nothing listens to what the runtime tells development tools.
+        let part = |ts: &str| {
+            if opts.dev_reload.is_some() {
+                ts.to_string()
+            } else {
+                without_dev_hooks(ts)
+            }
+        };
         // The client side first: every client file gets its content-hashed name.
         write(&client.join("routes.js"), &client_routes)?;
         write(
             &client.join("runtime/index.js"),
-            &strip(&client_runtime(), "index.ts", &[])?,
+            &strip(&part(&client_runtime()), "index.ts", &[])?,
         )?;
         // Parts of the runtime, fetched by pages whose components use them.
         write(
             &client.join("runtime/engine.js"),
             &strip(
-                RUNTIME_ENGINE,
+                &part(RUNTIME_ENGINE),
                 "engine.ts",
                 &[
                     ("./index.ts", "./index.js"),
@@ -1627,7 +1659,7 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         write(
             &client.join("runtime/engine-worker.js"),
             &strip(
-                RUNTIME_ENGINE_WORKER,
+                &part(RUNTIME_ENGINE_WORKER),
                 "engine-worker.ts",
                 &[
                     ("./index.ts", "./index.js"),
@@ -1708,6 +1740,10 @@ pub fn build(opts: &KitOptions) -> Result<Report, Vec<Problem>> {
         // npm packages the browser's modules import: copied to /_wf/npm (npm.rs).
         npm::vendor(&client, &opts.app, opts.dev_reload.is_some())?;
         if opts.minify {
+            // (With the plain names of tests and tools, the runtime is whole: they may use all of it.)
+            if opts.dev_reload.is_none() && opts.hash {
+                shake_runtime(&client)?;
+            }
             minify_dir(&client)?;
         }
         // `wingfold kit dev`: the names stay (an edit is fetched under the same name, hmr.js).
@@ -1977,6 +2013,99 @@ fn local_bindings(server: &Path, files: &[PathBuf]) -> Result<(), String> {
             &server.join("_wf/kit/bindings.js"),
             &strip(KIT_BINDINGS, "bindings.ts", &[])?,
         )?;
+    }
+    Ok(())
+}
+
+/// The runtime's source without its calls of the hooks of `hot` (index.ts), which only development
+/// tools set: `hot.write?.(s);` and the like, a line each. (`withoutDevHooks` of @wingfold/vite does the same.)
+fn without_dev_hooks(ts: &str) -> String {
+    let hook = |l: &str| {
+        let l = l.trim();
+        // `if (hot.engineRan) …;`
+        if l.starts_with("if (hot.") {
+            return l.ends_with(';');
+        }
+        let call = l.strip_prefix("if (o) ").unwrap_or(l);
+        call.strip_prefix("hot.")
+            .and_then(|c| c.split_once("?.("))
+            .is_some_and(|(name, _)| name.chars().all(char::is_alphanumeric))
+            && call.ends_with(");")
+    };
+    ts.lines()
+        .filter(|l| !hook(l))
+        .map(|l| match l.trim() {
+            "const live = hot.live?.();" => {
+                "  const live = undefined as Set<() => void> | undefined;"
+            }
+            _ => l,
+        })
+        .fold(String::with_capacity(ts.len()), |out, l| out + l + "\n")
+}
+
+/// Leaves in runtime/index.js only what the app's modules import from it.
+///
+/// Parts of the runtime no module leads to (engine.js without a component that has an engine, …) are
+/// removed: they import what may be gone.
+fn shake_runtime(client: &Path) -> Result<(), String> {
+    const ALWAYS: [&str; 2] = ["index.js", "ops.js"];
+    let mut files = Vec::new();
+    js_files(client, &mut files)?;
+    let runtime = client.join("runtime");
+    let (mut parts, mut texts): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .partition(|(p, _)| p.parent() == Some(&runtime));
+    let name = |p: &Path| p.file_name().unwrap().to_string_lossy().into_owned();
+    let is_runtime = |spec: &str| spec == "./index.js" || spec.ends_with("/runtime/index.js");
+    // The parts something refers to, until there are no more.
+    loop {
+        let (more, rest): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(p, _)| {
+            let n = name(p);
+            n != "index.js"
+                && (ALWAYS.contains(&n.as_str())
+                    || texts.iter().any(|(from, text)| {
+                        text.contains(&format!("runtime/{n}"))
+                            || (from.parent() == Some(&runtime) && text.contains(&format!("./{n}")))
+                    }))
+        });
+        parts = rest;
+        if more.is_empty() {
+            break;
+        }
+        texts.extend(more);
+    }
+    // The page's own script calls `start` (core.ts, wingfold_server).
+    let mut used: BTreeSet<String> = ["start".to_string()].into();
+    for (path, text) in &texts {
+        // (`./index.js` of another folder is another file.)
+        let in_runtime = path.parent() == Some(&runtime);
+        let of = |spec: &str| is_runtime(spec) && (in_runtime || spec != "./index.js");
+        match wingfold_js::imported_names(text, &of) {
+            Some(names) => used.extend(names),
+            None => return Ok(()),
+        }
+    }
+    for (path, text) in parts {
+        if name(&path) == "index.js" {
+            let js = wingfold_js::keep_exports(&text, &used)?;
+            std::fs::write(&path, js).map_err(|e| format!("{}: {e}", path.display()))?;
+        } else {
+            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// The .js files under `dir`, with their text.
+fn js_files(dir: &Path, out: &mut Vec<(PathBuf, String)>) -> Result<(), String> {
+    for e in std::fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))? {
+        let p = e.map_err(|e| e.to_string())?.path();
+        if p.is_dir() {
+            js_files(&p, out)?;
+        } else if p.extension().is_some_and(|x| x == "js") {
+            let js = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            out.push((p, js));
+        }
     }
     Ok(())
 }

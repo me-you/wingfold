@@ -1,6 +1,7 @@
 // Types for @wingfold/kit/test (index.js).
 
 import type { Ctx } from "../src/core.ts";
+import type { Rendered } from "@wingfold/runtime/testing/dom";
 
 export interface TestAppOptions {
   /** The app folder (default "app"). */
@@ -28,21 +29,7 @@ export interface CtxInit {
   locals?: Record<string, unknown>;
 }
 
-export interface Rendered {
-  container: HTMLElement;
-  /** The HTML inside, without Wingfold's marker comments. */
-  readonly html: string;
-  readonly text: string;
-  find<E extends Element = HTMLElement>(selector: string): E | null;
-  findAll<E extends Element = HTMLElement>(selector: string): E[];
-  /** Click, then let the updates run. */
-  click(target: string | Element): Promise<void>;
-  /** Set an input's value and send input + change. */
-  type(target: string | Element, value: string): Promise<void>;
-  fire(target: string | Element, event: string | Event): Promise<void>;
-  tick(ms?: number): Promise<void>;
-  destroy(): void;
-}
+export type { Rendered } from "@wingfold/runtime/testing/dom";
 
 export interface TestApp {
   /** The build folder. */

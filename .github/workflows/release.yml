@@ -81,12 +81,12 @@ jobs:
             macOS) brew install nasm ;;
             Windows) choco install nasm -y --no-progress && echo 'C:\Program Files\NASM' >> "$GITHUB_PATH" ;;
           esac
-      - run: cargo build --release --locked --target ${{ matrix.target }} -p wingfold_cli --features avif-asm
+      - run: cargo build --profile dist --locked --target ${{ matrix.target }} -p wingfold_cli --features avif-asm
       - run: cargo test --release --locked --target ${{ matrix.target }} --workspace --features wingfold_cli/avif-asm
       - uses: actions/upload-artifact@v7
         with:
           name: wingfold-${{ matrix.platform }}
-          path: target/${{ matrix.target }}/release/${{ matrix.exe }}
+          path: target/${{ matrix.target }}/dist/${{ matrix.exe }}
           if-no-files-found: error
 
   # Every file of the release, before any of them is published.

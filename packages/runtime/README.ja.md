@@ -33,6 +33,7 @@ Vite では、[`@wingfold/vite`](https://www.npmjs.com/package/@wingfold/vite) �
 | `@wingfold/runtime` | `mount`・`hydrate`・`flush` と、コンパイルしたコンポーネントが使うもの |
 | `@wingfold/runtime/engine`・`/engine-worker`・`/heavy` | コンパイル結果が必要なときだけ読み込む部分：静的 JS と WebAssembly、`<script worker>`、`$derived.heavy` |
 | `@wingfold/runtime/spa` | ブラウザだけで動くルーター：`createRouter`・`lazy` |
+| `@wingfold/runtime/testing` | テストでのコンポーネントの描画：`render`（`wingfold test`・Vitest など） |
 | `@wingfold/runtime/spa/testing` | ルーターなしで表示中のルートを決める・読む（テストやツール用）：`setRoute`・`peekRoute` |
 | `@wingfold/runtime/server` | `wingfold build --ssr` でビルドしたコンポーネントのサーバーレンダリング：`context` |
 | `@wingfold/runtime/react`・`@wingfold/runtime/vue` | Wingfold の中で React・Vue のコンポーネントを使う（アイランド） |

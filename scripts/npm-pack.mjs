@@ -159,6 +159,7 @@ process.exit(r.status ?? 1);
       "| `wingfold kit dev app` / `wingfold kit build app --out dist` | The development server, and the production build of a Wingfold Kit app |\n" +
       "| `wingfold build <files\\|dirs> --out <dir>` | Compiles `.wf` components to JavaScript (and WebAssembly) |\n" +
       "| `wingfold check <files\\|dirs>` | Diagnostics (`--types` for TypeScript errors, `--json` for tools) |\n" +
+      "| `wingfold test [<files\\|dirs>]` | Runs `*.test.ts`: components, requests and pages of an app (`--frontend`, `--backend`, `--watch`) |\n" +
       "| `wingfold fmt <files\\|dirs>` | Formats `.wf` files |\n" +
       "| `wingfold convert <files\\|dirs>` | Vue and React components to `.wf` |\n\n" +
       "Supported platforms: Linux (x64, arm64), macOS (x64, arm64) and Windows (x64). `WF_BINARY` points the command at another binary.",

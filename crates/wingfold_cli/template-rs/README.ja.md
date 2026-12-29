@@ -8,6 +8,7 @@ Wingfold Kit のアプリ（サーバーは Rust）。ページは `app/routes/`
 cargo run                  # http://localhost:3000（PORT で変えられる）
 wingfold kit dev app       # 変更を見てビルドし直し、ページを読み直す（wingfold コマンドが要る）
 cargo test                 # src/tests.rs（サーバーを起動せずにルートを通す）
+npm install && npm test    # tests/*.test.ts（コンポーネント。Node.js が要る）と cargo test
 cargo build --release      # 1 つのバイナリ（target/release/{{name}}）。クライアントのファイルも中に入る
 ```
 

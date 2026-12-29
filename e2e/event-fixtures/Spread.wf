@@ -1,0 +1,19 @@
+<script lang="ts">
+  let { see = () => {} }: { see?: (what: string) => void } = $props()
+  let n = $state(0)
+  let kind = $state<"add" | "ten" | "none">("add")
+  const fixed = { onclick: () => { n += 1 }, title: "fixed" }
+  let moving = $derived<Record<string, unknown>>(
+    kind === "add" ? { onclick: () => { n += 1 }, onfocus: () => { see("focus") }, "data-kind": "add" }
+    : kind === "ten" ? { onclick: () => { n += 10 }, "data-kind": "ten" }
+    : { "data-kind": "none" })
+</script>
+
+<output>{n}</output>
+<button class="fixed" {...fixed}>fixed</button>
+<button class="moving" {...moving}>moving</button>
+<button class="later" {...moving} onclick={() => see("own")}>the later one wins</button>
+<button class="earlier" onclick={() => see("under")} {...moving}>the spread wins, while it has one</button>
+<button class="ten" onclick={() => { kind = "ten" }}>ten</button>
+<button class="none" onclick={() => { kind = "none" }}>none</button>
+<button class="add" onclick={() => { kind = "add" }}>add</button>

@@ -1,6 +1,6 @@
 //! wingfold — the Wingfold command (also installed as `wf`)
 //!
-//!   wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql] [--orm drizzle|prisma]   a new Wingfold Kit app (with AGENTS.md and the wingfold-kit skill; a database with Drizzle or Prisma)
+//!   wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql] [--orm drizzle|prisma] [--ci github]   a new Wingfold Kit app (with AGENTS.md and the wingfold-kit skill; a database with Drizzle or Prisma)
 //!   wingfold create <dir> --rust [--shuttle] [--wingfold-path <Wingfold checkout> | --wingfold-git <url> | --wingfold-version <version>]   the same with a Rust server
 //!   wingfold --version
 //!   wingfold parse <file.wf>              syntax tree as JSON
@@ -27,6 +27,8 @@
 //!                                   an app (app/routes/…) for Bun, Node.js and
 //!                                   Cloudflare Workers (and Deno): server rendering, API
 //!                                   endpoints, client builds
+//!   wingfold test [<files|dirs…>] [--watch] [--app <dir>] [--frontend | --backend] [--name <text|/regex/>] [--workers <n>] [--isolate] [--reporter <name>]
+//!                                   runs *.test.ts (node:test) against the app, built once
 //!   wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]
 //!                                   compile .wf / .wf.ts to JS modules.
 //!                                   Default (--auto): per component, the numeric
@@ -47,6 +49,7 @@ use std::process::ExitCode;
 
 mod create;
 mod run;
+mod test;
 
 use wingfold_ir::*;
 use wingfold_js::EngineChoice;
@@ -63,6 +66,7 @@ pub(crate) fn main() -> ExitCode {
         Some("check") => return check_cmd(&args[1..]),
         Some("fmt") => return fmt_cmd(&args[1..]),
         Some("convert") => return convert_cmd(&args[1..]),
+        Some("test") => return test::test_cmd(&args[1..]),
         Some("kit") if args.get(1).map(String::as_str) == Some("build") => {
             return kit_build_cmd(&args[2..])
         }
@@ -235,7 +239,7 @@ impl wingfold_rs::World for RsDir {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql [--orm drizzle|prisma]] [--rust [--shuttle] [--wingfold-path <dir> | --wingfold-git <url> | --wingfold-version <v>]]\n  wingfold --version\n  wingfold parse <file.wf>\n  wingfold ir <file.wf>\n  wingfold check <files|dirs…> [--explain] [--perf] [--json] [--types [--emit-dts] [--tsc <path>] [--root <dir>]]\n  wingfold shadow <file.wf>\n  wingfold rs <file.wf> [--props <json>]\n  wingfold fmt <files|dirs…> [--check] [--stdin] [--indent <n> | --tabs]\n  wingfold convert <files|dirs…> [--out <dir>] [--json] [--no-check]   (.vue, .jsx, .tsx → .wf)\n  wingfold kit build <app> --out <dir> [--title <text>] [--no-minify] [--no-compress] [--no-hash] [--adapter vercel|netlify] [--runtime node,bun,deno,workers]\n  wingfold kit dev <app> [--port 3000] [--runtime node|bun|deno] [--title <text>]\n  wingfold kit run <app> [--runtime node|bun|deno] [<command> [--<argument> <value> …]]   (app/commands)\n  wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]\n\n`wf` is a short alias of `wingfold`."
+        "usage:\n  wingfold create <dir> [--no-ai] [--db sqlite|postgres|mysql [--orm drizzle|prisma]] [--ci github] [--rust [--shuttle] [--wingfold-path <dir> | --wingfold-git <url> | --wingfold-version <v>]]\n  wingfold --version\n  wingfold parse <file.wf>\n  wingfold ir <file.wf>\n  wingfold check <files|dirs…> [--explain] [--perf] [--json] [--types [--emit-dts] [--tsc <path>] [--root <dir>]]\n  wingfold shadow <file.wf>\n  wingfold rs <file.wf> [--props <json>]\n  wingfold fmt <files|dirs…> [--check] [--stdin] [--indent <n> | --tabs]\n  wingfold convert <files|dirs…> [--out <dir>] [--json] [--no-check]   (.vue, .jsx, .tsx → .wf)\n  wingfold kit build <app> --out <dir> [--title <text>] [--no-minify] [--no-compress] [--no-hash] [--adapter vercel|netlify] [--runtime node,bun,deno,workers]\n  wingfold kit dev <app> [--port 3000] [--runtime node|bun|deno] [--title <text>]\n  wingfold kit run <app> [--runtime node|bun|deno] [<command> [--<argument> <value> …]]   (app/commands)\n  wingfold test [<files|dirs…>] [--app <dir>] [--frontend | --backend] [--name <text|/regex/>] [--workers <n>] [--isolate] [--reporter <name>] [--watch]\n  wingfold build <files|dirs…> --out <dir> [--runtime <spec>] [--ssr | --auto | --static-js | --wasm | --dynamic-js] [--wasm-load fetch|import|embed] [--worker-files] [--wat] [--dev]\n\n`wf` is a short alias of `wingfold`."
     );
     ExitCode::from(2)
 }
@@ -1091,7 +1095,7 @@ fn create_cmd(args: &[String]) -> ExitCode {
             "--wingfold-path" => wf_path = it.next().cloned(),
             "--wingfold-git" => wf_git = it.next().cloned(),
             "--wingfold-version" => wf_version = it.next().cloned(),
-            "--db" | "--orm" => {
+            "--db" | "--orm" | "--ci" => {
                 it.next();
             }
             s if !s.starts_with("--") => dir = Some(s.to_string()),
@@ -1128,6 +1132,21 @@ fn create_cmd(args: &[String]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let ci = match value("--ci") {
+        None => false,
+        Some(Some("github")) => true,
+        Some(other) => {
+            eprintln!("--ci takes github ({})", other.unwrap_or("no value"));
+            return ExitCode::from(2);
+        }
+    };
+    let add_ci = |files: Vec<String>, rust: bool| -> Result<Vec<String>, String> {
+        if !ci {
+            return Ok(files);
+        }
+        let file = create::write_ci(Path::new(&dir), rust, db)?;
+        Ok(files.into_iter().chain([file]).collect())
+    };
     if orm.is_some() && db.is_none() {
         eprintln!("--orm goes with --db (for example --db postgres --orm prisma)");
         return ExitCode::from(2);
@@ -1160,7 +1179,9 @@ fn create_cmd(args: &[String]) -> ExitCode {
                 source,
                 db,
             },
-        ) {
+        )
+        .and_then(|f| add_ci(f, true))
+        {
             Ok(files) => {
                 eprintln!(
                     "created a Wingfold Kit app with a Rust server{} in {dir} ({} files)\n",
@@ -1179,8 +1200,10 @@ fn create_cmd(args: &[String]) -> ExitCode {
             }
         };
     }
-    let db = db.map(|d| (d, orm.unwrap_or(create::Orm::Drizzle)));
-    match create::create(Path::new(&dir), ai, db) {
+    let with_orm = db.map(|d| (d, orm.unwrap_or(create::Orm::Drizzle)));
+    let files = create::create(Path::new(&dir), ai, with_orm).and_then(|f| add_ci(f, false));
+    let db = with_orm;
+    match files {
         Ok(files) => {
             eprintln!(
                 "created a Wingfold Kit app in {dir} ({} files{})\n",

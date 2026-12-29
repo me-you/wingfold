@@ -17,6 +17,19 @@ const STYLE = "?wingfold&lang.css";
 /** The worker of a file's `$derived.heavy` values: `Card.wf.heavy.js`, next to it. */
 const HEAVY = ".heavy.js";
 const HEAVY_FILE = /\.wf(\.ts)?\.heavy\.js(\?(?!(.*&)?worker(&|$)).*)?$/;
+/** The runtime's own files, installed or in Wingfold's repository. */
+const OWN = /[\\/](@wingfold|packages)[\\/]runtime[\\/](dist|src)[\\/][\w-]+\.[jt]s$/;
+
+/**
+ * The runtime without its calls of the hooks only development tools set (`hot.write?.(s);`, a line
+ * each), as Kit's production build has it.
+ */
+const withoutDevHooks = (code) =>
+  code
+    .replace(/^[ \t]*(if \(o\) )?hot\.\w+\?\.\(.*\);[ \t]*$/gm, "")
+    .replace(/^[ \t]*if \(hot\.\w+\) .*;[ \t]*$/gm, "")
+    .replace(/^([ \t]*const live = )hot\.live\?\.\(\);/m, "$1undefined;");
+
 /** `Card.wf`, `todos.wf.ts` (Vite adds `?t=…` and the like in dev). */
 const SOURCE = /\.wf(\.ts)?(\?(t|v|import)\b.*)?$/;
 
@@ -85,7 +98,7 @@ export default function wingfold(options = {}) {
         // One copy of the runtime (its state is the app's), served as it is: a pre-bundled copy would be a second one.
         resolve: { dedupe: [RUNTIME] },
         optimizeDeps: {
-          exclude: [RUNTIME, `${RUNTIME}/spa`, `${RUNTIME}/spa/testing`, `${RUNTIME}/hot`, `${RUNTIME}/dev`, `${RUNTIME}/engine`, `${RUNTIME}/engine-worker`, `${RUNTIME}/heavy`],
+          exclude: [RUNTIME, `${RUNTIME}/spa`, `${RUNTIME}/spa/testing`, `${RUNTIME}/testing`, `${RUNTIME}/hot`, `${RUNTIME}/dev`, `${RUNTIME}/engine`, `${RUNTIME}/engine-worker`, `${RUNTIME}/heavy`],
           // Vite's search for the app's npm packages also reads components.
           extensions: [".wf"],
           rolldownOptions: {
@@ -124,6 +137,7 @@ export default function wingfold(options = {}) {
     },
 
     transform(source, id, opts) {
+      if (build && !options.devtools && OWN.test(clean(id)) && /\bhot\./.test(source)) return { code: withoutDevHooks(source), map: null };
       if (!SOURCE.test(id)) return null;
       const file = clean(id);
       const server = !!opts?.ssr;

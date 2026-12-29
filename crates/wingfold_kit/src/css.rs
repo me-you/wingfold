@@ -232,14 +232,21 @@ impl Prep {
         m
     }
 
-    /// The components `roots` show, following their `.wf` imports.
-    pub fn reach(&self, roots: &[PathBuf]) -> BTreeSet<PathBuf> {
+    /// The components `roots` show, following their `.wf` imports and what `imports` says a file's
+    /// built module imports: other modules, which may import components (`export { Card } from`,
+    /// `import("./Late.wf")`).
+    pub fn reach(
+        &self,
+        roots: &[PathBuf],
+        imports: &dyn Fn(&Path) -> Vec<PathBuf>,
+    ) -> BTreeSet<PathBuf> {
         let mut seen = BTreeSet::new();
         let mut todo: Vec<PathBuf> = roots.to_vec();
         while let Some(r) = todo.pop() {
             if !seen.insert(r.clone()) {
                 continue;
             }
+            todo.extend(imports(&r));
             if let Some(c) = self.scans.get(&r) {
                 for spec in &c.imports {
                     let p = normalize(&r.parent().unwrap_or(Path::new("")).join(spec));

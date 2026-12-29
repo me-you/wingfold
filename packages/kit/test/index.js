@@ -1,5 +1,5 @@
 // @wingfold/kit/test: test a Wingfold app in the same process as the test runner
-// (node --test, Vitest, Bun's test, …), against the real build:
+// (wingfold test, node --test, Vitest, Bun's test, …), against the real build:
 //
 //   const app = await testApp();                  // `wingfold kit build app` into .wf (once per process)
 //   const res = await app.get("/api/hello");      // a Response, no server or port
@@ -9,13 +9,14 @@
 // Plain JS (Node does not strip types inside node_modules); types in index.d.ts.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import * as nodeModule from "node:module";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { threadId } from "node:worker_threads";
+import { ensureDom, show } from "@wingfold/runtime/testing/dom";
 
 const builds = new Map();
 /**
@@ -26,6 +27,19 @@ const running = new AsyncLocalStorage();
 let latest = null;
 /** Each build's client folder: "/_wf/…" in its browser modules resolves there. */
 const clients = [];
+
+/**
+ * Set by `wingfold test`, whose test files share a process: `app` (the app's folder) is already built
+ * in `out`, `file` is the number of the test file and `cleanups` what to do after it.
+ */
+const shared = () => globalThis.__wf_test;
+/**
+ * What makes a build's modules the test file's own (their state, such as a database connection, is not
+ * the previous file's): a query, which the modules they import get too (installHooks).
+ */
+const own = () => (shared() ? `?f=${shared().file}` : "");
+/** Imports a file of a build. */
+const load = (...path) => import(pathToFileURL(join(...path)).href + own());
 
 /**
  * A path without symbolic links (its last parts may not exist yet). Node gives a module the URL
@@ -65,8 +79,13 @@ function ownFolder(cwd, appDir) {
 }
 ownFolder.made = new Set();
 ownFolder.apps = new Map();
+/** The URLs of the builds. */
+const roots = [];
 /** Build folder → the app whose modules were loaded from it. */
 const appOf = new Map();
+
+/** The folders built for an earlier test file of this process (`wingfold test`). */
+const built = new Set();
 
 /** The `wingfold` binary: $WF_BINARY, the app's @wingfold/cli, or `wingfold` on the PATH. */
 async function wfBinary(cwd) {
@@ -101,8 +120,11 @@ function installHooks() {
   } else if (typeof nodeModule.registerHooks === "function") {
     nodeModule.registerHooks({
       resolve(specifier, context, next) {
+        const file = /\?f=\d+$/.exec(context.parentURL ?? "")?.[0];
         const url = resolveSpec(specifier, context.parentURL);
-        return url ? { url, shortCircuit: true } : next(specifier, context);
+        if (url) return { url: url + (file ?? ""), shortCircuit: true };
+        const found = next(specifier, context);
+        return file && !found.url.includes("?") && roots.some((r) => found.url.startsWith(r)) ? { ...found, url: found.url + file } : found;
       },
     });
   } else if (typeof nodeModule.register === "function") {
@@ -121,7 +143,7 @@ export async function resolve(s, ctx, next) {
     throw new Error("@wingfold/kit/test needs Node.js 20.6 or later");
   }
   // WebAssembly components fetch their .wasm next to their module: a file: URL here.
-  const original = globalThis.fetch;
+  const original = (installHooks.original = globalThis.fetch);
   globalThis.fetch = (input, init) => {
     const href = typeof input === "string" ? input : input instanceof URL ? input.href : input?.url;
     // A component's request to its own app ("/api/…", or http://localhost/… in jsdom): the app in this process.
@@ -133,6 +155,7 @@ export async function resolve(s, ctx, next) {
     }
     return original(input, init);
   };
+  installHooks.fetch = globalThis.fetch;
 }
 
 async function build(cwd, app, out) {
@@ -142,22 +165,58 @@ async function build(cwd, app, out) {
   if (r.status !== 0) throw new Error(`wingfold kit build ${app} failed\n${r.stderr}`);
 }
 
-/** A DOM for render(): the one already there (jsdom / happy-dom set up by the test), or jsdom. */
-async function ensureDom(cwd) {
-  if (globalThis.document) return;
-  let JSDOM;
-  try {
-    ({ JSDOM } = await import(pathToFileURL(createRequire(join(cwd, "package.json")).resolve("jsdom")).href));
-  } catch {
-    throw new Error("render() needs a browser DOM: npm i -D jsdom (or set up globalThis.document with happy-dom or similar before the tests)");
+/** A project with a Rust server (`wingfold create --rust`): its routes are in the program Cargo builds. */
+function isRust(cwd) {
+  const file = join(cwd, "build.rs");
+  return existsSync(file) && readFileSync(file, "utf8").includes("wingfold_build");
+}
+
+/** The program of a Rust server, built (`wingfold test` has done it). */
+function cargoBuild(cwd) {
+  const r = spawnSync("cargo", ["build", "--message-format=json-render-diagnostics"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 1 << 28 });
+  if (r.error) throw new Error(`cannot run cargo: ${r.error.message}`);
+  if (r.status !== 0) throw new Error("cargo build failed");
+  for (const line of r.stdout.split("\n").reverse()) {
+    if (!line.startsWith("{")) continue;
+    const m = JSON.parse(line);
+    if (m.executable && real(dirname(m.manifest_path)) === cwd) return m.executable;
   }
-  const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", { url: "http://localhost/", pretendToBeVisual: true });
-  const w = dom.window;
-  globalThis.window = w;
-  globalThis.document = w.document;
-  for (const k of ["Node", "Element", "HTMLElement", "SVGElement", "Text", "Comment", "DocumentFragment", "Event", "CustomEvent", "MouseEvent", "KeyboardEvent", "InputEvent", "FocusEvent", "SubmitEvent", "FormData", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "location", "history", "localStorage", "sessionStorage"]) {
-    if (!(k in globalThis) && k in w) globalThis[k] = typeof w[k] === "function" && /^[a-z]/.test(k) ? w[k].bind(w) : w[k];
-  }
+  throw new Error("cargo build made no program");
+}
+
+/** Starts it on a free port, with the environment as it is now; gives its address. */
+function startServer(cwd) {
+  const child = spawn(shared()?.server ?? cargoBuild(cwd), { cwd, env: { ...process.env, PORT: "0", WF_RUNTIME: "" }, stdio: ["ignore", "pipe", "inherit"] });
+  const stop = () => child.kill();
+  process.once("exit", stop);
+  shared()?.cleanups.push(() => {
+    process.off("exit", stop);
+    stop();
+  });
+  return new Promise((ok, fail) => {
+    let text = "";
+    child.on("error", fail);
+    child.on("exit", (code) => fail(new Error(`the server stopped as it started (exit code ${code})\n${text}`)));
+    child.stdout.on("data", (d) => {
+      text += d;
+      const port = /http:\/\/localhost:(\d+)/.exec(text)?.[1];
+      if (!port) return;
+      // It does not keep the tests' process open.
+      child.unref();
+      child.stdout.unref?.();
+      ok(`http://127.0.0.1:${port}`);
+    });
+  });
+}
+
+/** A request to the server at `base`, as if it were the site itself. */
+async function send(base, req) {
+  const url = new URL(req.url);
+  const headers = new Headers(req.headers);
+  headers.delete("host");
+  if (headers.get("origin") === url.origin) headers.set("origin", base);
+  const body = ["GET", "HEAD"].includes(req.method) ? undefined : await req.arrayBuffer();
+  return installHooks.original(base + url.pathname + url.search, { method: req.method, headers, body, redirect: "manual", signal: req.signal });
 }
 
 const BASE = "http://localhost";
@@ -228,42 +287,63 @@ export async function testApp(options = {}) {
   const cwd = real(resolve(options.cwd ?? process.cwd()));
   const app = options.app ?? "app";
   const appDir = real(resolve(cwd, app));
-  const out = real(resolve(cwd, options.out ?? (options.build === false ? ".wf/test" : ownFolder(cwd, appDir))));
-  const key = `${cwd}\0${appDir}\0${out}`;
+  // `wingfold test` has built its app, unless this one is asked for in another way.
+  const made = Boolean(shared()?.out) && shared().app === appDir && options.out === undefined && options.build === undefined;
+  const out = made ? shared().out : real(resolve(cwd, options.out ?? (options.build === false ? ".wf/test" : ownFolder(cwd, appDir))));
+  const key = `${cwd}\0${appDir}\0${out}\0${own()}`;
   const other = appOf.get(out);
   if (other && other !== appDir) throw new Error(`${out} holds the build of ${other} in this process: give ${appDir} another \`out\``);
   appOf.set(out, appDir);
   if (options.env) Object.assign(process.env, options.env);
   if (!builds.has(key)) {
+    shared()?.cleanups.push(() => {
+      builds.delete(key);
+      latest = null;
+      // (A test may have put its own there.)
+      if (installHooks.fetch) globalThis.fetch = installHooks.fetch;
+    });
     builds.set(
       key,
       (async () => {
-        if (options.build !== false) await build(cwd, app, out);
+        if (made || (options.build !== false && built.has(out))) {
+          // Built already (by `wingfold test`, or for an earlier test file).
+        } else if (options.build !== false) {
+          await build(cwd, app, out);
+          if (shared()) built.add(out);
+        }
         else if (!existsSync(join(out, "server/app.js"))) throw new Error(`no build in ${out} (with build: false, run wingfold kit build ${app} --out ${out} --no-hash first)`);
         installHooks();
         const client = { url: pathToFileURL(join(out, "client/_wf")).href + "/" };
-        clients.push(client);
-        installHooks.port?.postMessage(client);
-        const appModule = (await import(pathToFileURL(join(out, "server/app.js")).href)).default;
-        const kit = await import(pathToFileURL(join(out, "server/_wf/kit/fetch.js")).href);
+        if (!clients.some((c) => c.url === client.url)) {
+          clients.push(client);
+          roots.push(pathToFileURL(out).href + "/");
+          installHooks.port?.postMessage(client);
+        }
+        const appModule = (await load(out, "server/app.js")).default;
+        const kit = await load(out, "server/_wf/kit/fetch.js");
         return { handler: kit.handler(appModule), FetchCtx: kit.FetchCtx };
       })(),
     );
   }
-  let built;
+  let ready;
   try {
-    built = await builds.get(key);
+    ready = await builds.get(key);
   } catch (e) {
     builds.delete(key);
     throw e;
   }
-  const { handler, FetchCtx } = built;
+  const { handler, FetchCtx } = ready;
   const jar = new Jar();
+  const rust = isRust(cwd);
+  const noRust = (what) => {
+    if (rust) throw new Error(`${what} of a Rust server: test it with cargo test (wingfold_server::test::TestApp)`);
+  };
 
   const t = {
     out,
     async fetch(input, init) {
-      const res = await running.run(t, () => handler.fetch(toRequest(input, init, jar)));
+      const req = toRequest(input, init, jar);
+      const res = rust ? await send(await (ready.server ??= startServer(cwd)), req) : await running.run(t, () => handler.fetch(req));
       jar.take(res);
       return res;
     },
@@ -300,17 +380,19 @@ export async function testApp(options = {}) {
     },
     /** A command of app/commands, with its arguments as an object (checked as on the command line); gives what it returns. */
     async run(name, args = {}, o = {}) {
+      noRust("a command");
       const list = join(out, "server/commands.js");
       if (!existsSync(list)) throw new Error(`there are no commands (${app}/commands/<name>.ts)`);
-      const { commands } = await import(pathToFileURL(list).href);
-      const { invoke } = await import(pathToFileURL(join(out, "server/_wf/kit/commands.js")).href);
+      const { commands } = await load(list);
+      const { invoke } = await load(out, "server/_wf/kit/commands.js");
       return running.run(t, () => invoke(commands, name, args, o));
     },
     /** The built server module for a source file (`load`, `actions`, `GET`, …). */
     module(src) {
+      if (src.endsWith(".rs")) noRust("a module");
       const file = serverFile(out, inApp(cwd, appDir, src));
       if (!existsSync(file)) throw new Error(`no build of ${src} (${file})`);
-      return import(pathToFileURL(file).href);
+      return load(file);
     },
     /** A component in the DOM, as the browser runs it. */
     async render(src, props = {}, opts = {}) {
@@ -318,50 +400,9 @@ export async function testApp(options = {}) {
       const rel = inApp(cwd, appDir, src).replace(/\.wf$/, ".js");
       const file = join(out, "client/_wf", rel);
       if (!existsSync(file)) throw new Error(`no build of ${src} (${file}; components outside app/ are not built)`);
-      const $ = await import(pathToFileURL(join(out, "client/_wf/runtime/index.js")).href);
-      const Component = (await running.run(t, () => import(pathToFileURL(file).href))).default;
-      const container = opts.target ?? document.body.appendChild(document.createElement("div"));
-      const mounted = running.run(t, () => $.mount(Component, container, props));
-      const el = (s) => {
-        const e = typeof s === "string" ? container.querySelector(s) : s;
-        if (!e) throw new Error(`${s} not found: ${container.innerHTML}`);
-        return e;
-      };
-      const send = (e, event) => running.run(t, () => e.dispatchEvent(event));
-      const settle = () => new Promise((r) => setTimeout(r, 0));
-      await settle();
-      return {
-        container,
-        get html() {
-          return container.innerHTML.replace(/<!--[^]*?-->/g, "");
-        },
-        get text() {
-          return container.textContent;
-        },
-        find: (s) => container.querySelector(s),
-        findAll: (s) => [...container.querySelectorAll(s)],
-        async click(s) {
-          send(el(s), new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-          await settle();
-        },
-        async type(s, value) {
-          const e = el(s);
-          e.value = value;
-          send(e, new window.Event("input", { bubbles: true }));
-          send(e, new window.Event("change", { bubbles: true }));
-          await settle();
-        },
-        async fire(s, event) {
-          send(el(s), typeof event === "string" ? new window.Event(event, { bubbles: true }) : event);
-          await settle();
-        },
-        /** Lets effects, {#await} and pending fetches run. */
-        tick: (ms = 0) => new Promise((r) => setTimeout(r, ms)),
-        destroy() {
-          running.run(t, () => mounted.destroy());
-          if (!opts.target) container.remove();
-        },
-      };
+      const $ = await load(out, "client/_wf/runtime/index.js");
+      const Component = (await running.run(t, () => load(file))).default;
+      return show((el) => $.mount(Component, el, props), opts.target, (fn) => running.run(t, fn));
     },
   };
   latest = t;

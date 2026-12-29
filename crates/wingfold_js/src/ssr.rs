@@ -31,7 +31,7 @@ use wingfold_syntax::ast::{Attr, Element, ElementKind, Fragment, Node, ValuePart
 use wingfold_syntax::Span;
 
 use crate::css::scope_css;
-use crate::rewrite::{rewrite_expr_with, rewrite_program, Mode, RewriteOpts};
+use crate::rewrite::{rewrite_expr_at, rewrite_program_full, Mode, RewriteOpts};
 use crate::{fail, runtime_imports, select_value, strip_types, Engine, JsOptions, JsOutput};
 
 const VOID: &[&str] = &[
@@ -47,11 +47,12 @@ struct Gen<'a> {
     /// Signals in scope (read through `$.get`).
     names: HashSet<String>,
     scope: Option<&'a str>,
-    opts: RewriteOpts,
     out: String,
     /// Fixed markup not yet written out.
     pending: String,
     errors: Vec<Diagnostic>,
+    /// How imports are written (`JsOptions::keep_imports`).
+    rewrite: RewriteOpts,
 }
 
 impl Gen<'_> {
@@ -69,7 +70,7 @@ impl Gen<'_> {
     }
 
     fn expr(&mut self, code: &str, span: Span) -> String {
-        match rewrite_expr_with(code, &self.names, self.opts) {
+        match rewrite_expr_at(code, &self.names, self.rewrite) {
             Ok(c) => format!("({c})"),
             Err(e) => {
                 self.errors.push(Diagnostic::error(
@@ -366,10 +367,10 @@ impl Gen<'_> {
             let mut inner = Gen {
                 names: self.names.clone(),
                 scope: self.scope,
-                opts: self.opts,
                 out: String::new(),
                 pending: String::new(),
                 errors: Vec::new(),
+                rewrite: self.rewrite,
             };
             inner.fragment(&el.children);
             inner.flush();
@@ -437,16 +438,23 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
             css: None,
         };
     }
+    let rewrite = RewriteOpts {
+        base: None,
+        keep_imports: opts.keep_imports,
+    };
     let names: HashSet<String> = ir.signals.iter().map(|s| s.name.clone()).collect();
 
-    let rewrite = RewriteOpts {
-        keep_imports: opts.keep_imports,
-        ..Default::default()
-    };
     let mut module = String::new();
     let mut body = String::new();
     if let Some(s) = &doc.script {
-        match rewrite_program(&s.content, &names, Mode::ComponentScript, rewrite) {
+        match rewrite_program_full(
+            &s.content,
+            &names,
+            Mode::ComponentScript,
+            None,
+            false,
+            rewrite,
+        ) {
             Ok(r) => {
                 for i in &r.imports {
                     module.push_str(i);
@@ -467,7 +475,14 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
         }
     }
     if let Some(s) = &doc.host_script {
-        match rewrite_program(&s.content, &HashSet::new(), Mode::Module, rewrite) {
+        match rewrite_program_full(
+            &s.content,
+            &HashSet::new(),
+            Mode::Module,
+            None,
+            false,
+            rewrite,
+        ) {
             Ok(r) => {
                 module.push_str(&r.code);
                 module.push('\n');
@@ -488,10 +503,10 @@ pub fn compile_component_ssr(source: &str, name: &str, opts: &JsOptions) -> JsOu
     let mut g = Gen {
         names,
         scope,
-        opts: rewrite,
         out: String::new(),
         pending: String::new(),
         errors: Vec::new(),
+        rewrite,
     };
     g.fragment(&doc.fragment);
     g.flush();
