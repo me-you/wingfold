@@ -65,6 +65,13 @@ export interface Rendered {
   destroy(): void;
 }
 
+function withoutComments(node: Node): void {
+  for (const n of [...node.childNodes]) {
+    if (n.nodeType === 8) n.remove();
+    else withoutComments(n);
+  }
+}
+
 /**
  * Mounts with `mount` in `target` (default: a new element in the body) and gives the handle.
  * `within` runs what the test causes (Kit keeps which app a component's `fetch` goes to).
@@ -96,7 +103,10 @@ export async function show(
   return {
     container,
     get html() {
-      return container.innerHTML.replace(/<!--[^]*?-->/g, "");
+      // (A copy in a document of its own: nothing in it runs or loads.)
+      const copy = document.implementation.createHTMLDocument("").importNode(container, true);
+      withoutComments(copy);
+      return copy.innerHTML;
     },
     get text() {
       return container.textContent ?? "";

@@ -4,10 +4,10 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { createServer } from "node:http";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { JSDOM } from "jsdom";
 import { chromeSkip, launch } from "./cdp.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -63,8 +63,8 @@ export type { Kind } from "./types.ts";
   "lib/Later.wf": styled("latest", "rgb(4, 0, 0)"),
 };
 
-let dir, server, proxy, browser, base;
-const missing = [];
+const base = `http://127.0.0.1:${PORT}`;
+let dir, server, browser;
 const write = (to, text) => {
   mkdirSync(dirname(join(dir, "app", to)), { recursive: true });
   writeFileSync(join(dir, "app", to), text);
@@ -80,43 +80,36 @@ before(async () => {
   server = spawn(process.execPath, [join(dir, "dist/server/node.js")], { env: { ...process.env, PORT: String(PORT) }, stdio: ["ignore", "pipe", "pipe"] });
   server.stderr.on("data", (d) => { log += d; });
   for (let i = 0; ; i++) {
-    if (await fetch(`http://127.0.0.1:${PORT}/other`).catch(() => null)) break;
+    if (await fetch(base + "/other").catch(() => null)) break;
     assert.ok(i < 100 && server.exitCode === null, `the server does not start\n${log}`);
     await new Promise((r) => setTimeout(r, 50));
   }
-  // Between the browser and the server: what is not found.
-  proxy = createServer(async (req, res) => {
-    const r = await fetch(`http://127.0.0.1:${PORT}${req.url}`, { headers: { accept: req.headers.accept ?? "*/*" } });
-    if (r.status >= 400 && req.url !== "/favicon.ico") missing.push(`${r.status} ${req.url}`);
-    res.writeHead(r.status, { "content-type": r.headers.get("content-type") ?? "" });
-    res.end(Buffer.from(await r.arrayBuffer()));
-  });
-  await new Promise((r) => proxy.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${proxy.address().port}`;
   if (!skip) browser = await launch(mkdtempSync(join(tmpdir(), "wf-reexport-chrome-")));
 });
 after(() => {
   browser?.close();
-  proxy?.close();
   server?.kill();
 });
 
 test("the server renders what is exported again", async () => {
-  const html = (await (await fetch(base + "/")).text()).replace(/<!--[^]*?-->/g, "");
-  assert.match(html, /<h1>more all deep 3<\/h1>/);
-  assert.match(html, /<p class="named[^"]*">named<\/p>/);
-  assert.match(html, /<p class="listed[^"]*">listed<\/p>/);
+  const html = await (await fetch(base + "/")).text();
+  const { document } = new JSDOM(html).window;
+  const text = (s) => document.querySelector(s)?.textContent;
+  assert.equal(text("h1"), "more all deep 3");
+  assert.equal(text("p.named"), "named");
+  assert.equal(text("p.listed"), "listed");
   assert.doesNotMatch(html, /onclick/, "a handler in {...props} is no attribute");
 });
 
 test("in the browser: each module is found, handlers run, components have their styles", { skip }, async () => {
   const ev = await browser.open(base + "/");
+  const missing = () => ev(`performance.getEntriesByType("resource").filter((e) => e.responseStatus >= 400).map((e) => e.name).filter((n) => !n.endsWith("/favicon.ico"))`);
   const until = async (expr) => {
     for (let i = 0; i < 200; i++) {
       if (await ev(`!!(${expr})`)) return;
       await new Promise((r) => setTimeout(r, 25));
     }
-    assert.fail(`never: ${expr}\nmissing: ${missing}\n${await ev("document.body.innerHTML")}`);
+    assert.fail(`never: ${expr}\nmissing: ${await missing()}\n${await ev("document.body.innerHTML")}`);
   };
   const color = (s) => ev(`getComputedStyle(document.querySelector("${s}")).color`);
   // (Until the page has started: clicks are kept and given to the components.)
@@ -131,7 +124,10 @@ test("in the browser: each module is found, handlers run, components have their 
   }
   await ev(`(document.querySelector(".word").click(), 1)`);
   await until(`document.querySelector(".word").textContent === "found"`);
-  assert.deepEqual(missing, []);
+  assert.deepEqual(await missing(), []);
+  // (That it would show here.)
+  await ev(`import("/_wf/nowhere.js").catch(() => 1)`);
+  assert.deepEqual(await missing(), [base + "/_wf/nowhere.js"]);
 });
 
 test("the styles go to the pages that can show the components", async () => {
