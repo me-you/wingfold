@@ -117,6 +117,15 @@ jobs:
             --bin darwin-x64=bins/wingfold-darwin-x64/wingfold \
             --bin darwin-arm64=bins/wingfold-darwin-arm64/wingfold \
             --bin win32-x64=bins/wingfold-win32-x64/wingfold.exe
+      - uses: oven-sh/setup-bun@v2
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.28.0
+          run_install: false
+      - name: The packages with the binary that is published (ci.yml tries them with a debug build)
+        run: |
+          npm ci --no-audit --no-fund --prefix e2e
+          cd e2e && WINGFOLD_DIST_BIN="$PWD/../bins/wingfold-linux-x64/wingfold" node --test dist.test.mjs
       - name: VS Code extension
         run: npm run package --prefix packages/vscode
       - name: Archives, the extensions and SHA256SUMS

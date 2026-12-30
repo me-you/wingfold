@@ -6,27 +6,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { mkdirSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { chmodSync, copyFileSync, mkdirSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const platform = `${process.platform}-${process.arch}`;
 
 /**
- * The release binary, built once. npm-pack.mjs refuses one that carries the paths of the
- * computer it was built on. Outside CI they are rewritten and the symbols, which name
- * assembly files, removed (in a target folder of its own: other flags would rebuild
- * target/release each time).
+ * The packages with one binary, packed once: WINGFOLD_DIST_BIN (release.yml: the one that is
+ * published), or else the debug build without its symbols (with them it is 6x bigger).
  */
-let binary;
-function releaseBinary() {
-  if (binary) return binary;
-  const target = join(root, process.env.CI ? "target" : "target/dist");
-  const flags = [`--remap-path-prefix=${homedir()}=~`, `--remap-path-prefix=${root}=wingfold`];
-  const env = process.env.CI ? process.env : { ...process.env, CARGO_TARGET_DIR: target, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f"), CARGO_PROFILE_RELEASE_STRIP: "symbols" };
-  execFileSync("cargo", ["build", "--release", "--locked", "-q", "-p", "wingfold_cli"], { cwd: root, stdio: "inherit", env });
-  return (binary = join(target, "release/wingfold"));
+let packed;
+function pack() {
+  if (packed) return packed;
+  const dir = mkdtempSync(join(tmpdir(), "wf-npm-"));
+  const bin = join(dir, process.platform === "win32" ? "wingfold.exe" : "wingfold");
+  const published = process.env.WINGFOLD_DIST_BIN;
+  copyFileSync(published ?? join(root, "target/debug", basename(bin)), bin);
+  chmodSync(bin, 0o755);
+  if (!published) spawnSync("strip", [bin]);
+  const out = join(dir, "out");
+  // (CI: npm-pack.mjs refuses a binary with the paths of this computer, but these packages stay here.)
+  execFileSync(process.execPath, [join(root, "scripts/npm-pack.mjs"), "--bin", `${platform}=${bin}`, "--out", out], { stdio: "pipe", env: { ...process.env, CI: "1" } });
+  return (packed = { bin, tgz: readdirSync(out).filter((f) => f.endsWith(".tgz")).map((f) => join(out, f)) });
 }
 /**
  * For running a new app's own tests: without this test's NODE_TEST_CONTEXT, which would send the
@@ -37,11 +40,7 @@ testEnv.NODE_OPTIONS = `${testEnv.NODE_OPTIONS ?? ""} --test-reporter=tap`.trim(
 const has = (cmd) => spawnSync(cmd, ["--version"]).status === 0;
 
 test(`npm packages (${platform}): install, wingfold create, check, build, start`, { timeout: 900_000 }, async () => {
-  // The release binary: what the packages carry (the debug one is 10x bigger).
-  releaseBinary();
-  const out = mkdtempSync(join(tmpdir(), "wf-npm-"));
-  execFileSync(process.execPath, [join(root, "scripts/npm-pack.mjs"), "--bin", `${platform}=${releaseBinary()}`, "--out", out], { stdio: "pipe" });
-  const tgz = readdirSync(out).filter((f) => f.endsWith(".tgz")).map((f) => join(out, f));
+  const { tgz } = pack();
   assert.equal(tgz.length, 7, "cli, cli-<platform>, compiler, kit, lsp, runtime, vite: " + tgz.join(", "));
 
   const npm = (cwd, ...a) => execFileSync("npm", [...a, "--no-audit", "--no-fund", "--loglevel=error"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
@@ -105,9 +104,7 @@ test(`npm packages (${platform}): install, wingfold create, check, build, start`
 });
 
 test("a Vite project with the packages: vite build, the types of @wingfold/vite, wingfold test", { timeout: 900_000 }, () => {
-  const out = mkdtempSync(join(tmpdir(), "wf-npm-"));
-  execFileSync(process.execPath, [join(root, "scripts/npm-pack.mjs"), "--bin", `${platform}=${releaseBinary()}`, "--out", out], { stdio: "pipe" });
-  const tgz = readdirSync(out).filter((f) => /^wingfold-(cli|compiler|runtime|vite)-/.test(f)).map((f) => join(out, f));
+  const tgz = pack().tgz.filter((f) => /^wingfold-(cli|compiler|runtime|vite)-/.test(basename(f)));
   const app = join(mkdtempSync(join(tmpdir(), "wf-vite-")), "app");
   cpSync(join(root, "e2e/vite-fixtures/app"), app, { recursive: true });
   writeFileSync(join(app, "vite.config.ts"), readFileSync(join(app, "vite.config.js"), "utf8"));
@@ -145,11 +142,10 @@ for (const pm of ["pnpm", "bun"]) {
   // (CI has both: there, a missing one is a failure.)
   const skip = !process.env.CI && !has(pm) && `${pm} is not installed`;
   test(`${pm}: install the packages, build, check, test`, { timeout: 900_000, skip }, () => {
-    const out = mkdtempSync(join(tmpdir(), `wf-${pm}-pack-`));
-    execFileSync(process.execPath, [join(root, "scripts/npm-pack.mjs"), "--bin", `${platform}=${releaseBinary()}`, "--out", out], { stdio: "pipe" });
-    const file = (re) => "file:" + join(out, readdirSync(out).find((f) => re.test(f)));
+    const { bin, tgz } = pack();
+    const file = (re) => "file:" + tgz.find((f) => re.test(basename(f)));
     const app = join(mkdtempSync(join(tmpdir(), `wf-${pm}-`)), "my-app");
-    execFileSync(releaseBinary(), ["create", app], { stdio: "pipe" });
+    execFileSync(bin, ["create", app], { stdio: "pipe" });
     const pkg = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
     const binary = file(/^wingfold-cli-[a-z0-9]+-[a-z0-9]+-/);
     Object.assign(pkg.devDependencies, { "@wingfold/cli": file(/^wingfold-cli-\d/), "@wingfold/kit": file(/^wingfold-kit-/), "@wingfold/runtime": file(/^wingfold-runtime-/) });
