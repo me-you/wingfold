@@ -265,7 +265,11 @@ impl Db {
             (Db::Sqlite, false) => "file:local.db",
             (Db::Sqlite, true) => "sqlite:local.db",
             (Db::Postgres, _) => "postgres://postgres:postgres@localhost:5432/app",
-            (Db::Mysql, _) => "mysql://root:root@localhost:3306/app",
+            // MySQL 8's passwords without TLS: mysql2 and mariadb ask to allow it. Only for this computer.
+            (Db::Mysql, false) => {
+                "mysql://root:root@localhost:3306/app?allowPublicKeyRetrieval=true"
+            }
+            (Db::Mysql, true) => "mysql://root:root@localhost:3306/app",
         }
     }
 }
@@ -725,7 +729,11 @@ pub fn write_ci(dir: &Path, rust: bool, db: Option<Db>) -> Result<String, String
                 3306,
                 "mysqladmin ping -proot",
             ),
-            Some("mysql://root:root@127.0.0.1:3306/test"),
+            Some(if rust {
+                "mysql://root:root@127.0.0.1:3306/test"
+            } else {
+                "mysql://root:root@127.0.0.1:3306/test?allowPublicKeyRetrieval=true"
+            }),
         ),
         _ => (String::new(), None),
     };

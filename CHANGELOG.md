@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- New apps with MySQL (`wingfold create --db mysql`) connect to a local MySQL 8 or later again: mysql2 3.26 no longer
+  sends a password without TLS unless `DATABASE_URL` ends in `?allowPublicKeyRetrieval=true`. In an app made before,
+  add it to the default in `app/wf.json` and in `drizzle.config.ts`, and to `TEST_DATABASE_URL`, for a database on your
+  computer only.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
