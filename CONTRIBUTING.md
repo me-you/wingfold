@@ -50,7 +50,7 @@ e2e/node_modules/typescript/bin/tsc -p packages/kit   # type-check Kit (TypeScri
 cargo build --release                         # compare/ uses the release build
 ```
 
-The PostgreSQL test runs when `WF_TEST_POSTGRES_URL` names a database for it (it leaves its tables there). Set it in the environment or in `e2e/.env`, which is not in git: `WF_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/app`.
+The PostgreSQL and MySQL tests run when `WF_TEST_POSTGRES_URL` and `WF_TEST_MYSQL_URL` name a database for them (they leave their tables there); the CI has both. Set it in the environment or in `e2e/.env`, which is not in git: `WF_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:5432/app`.
 
 Before calling a change done, run the Rust tests, all e2e tests, the Workers tests and the type checks. If you only ran part of them, say so in the pull request.
 
