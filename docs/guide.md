@@ -329,7 +329,7 @@ test("a click adds one", async () => {
 });
 ```
 
-- Components, `.wf.ts` modules and TypeScript need no build step before. Style files are empty and assets (`logo.svg`) are their address, and an import may leave its extension out. Aliases and plugins of a Vite configuration do not apply: test such a project with Vitest and `@wingfold/vite`, where `render` works the same
+- Components, `.wf.ts` modules and TypeScript need no build step before. Style files are empty and assets (`logo.svg`) are their address, and an import may leave its extension out. Aliases and plugins of a Vite configuration do not apply: test such a project with Vitest and `@wingfold/vite`, where `render` works the same. Set `test: { environment: "jsdom" }` in the Vitest configuration: without it, components are compiled for the server and `render` fails
 - To answer a component's `fetch`, set `globalThis.fetch` in the test: it is put back after the file
 - A Kit app's requests, pages and actions are tested with `testApp()` (see "Tests" in the Kit chapter), whose `app.render` mounts the components of its build
 
