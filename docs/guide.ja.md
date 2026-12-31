@@ -48,7 +48,7 @@ npm run dev          # 先にマイグレーションを当ててから起動（
 | `app/routes/todos` | DB を使うページの例（`load` で読み、アクションで足す・済みにする・消す） |
 | `tests/db.test.ts` | SQLite：テストごとに新しい DB ファイルを作り、マイグレーションを当ててから使う。PostgreSQL・MySQL：`TEST_DATABASE_URL`（テスト専用の DB。表は空にされる）を使い、ないときは飛ばす |
 | `package.json` | Drizzle：`db:generate`・`db:migrate`・`db:studio`・`predev`。Prisma：`db:migrate`（`prisma migrate dev`）・`db:deploy`・`db:studio`・`predev`・`postinstall`（`prisma generate`） |
-| `app/wf.json` | `DATABASE_URL`（既定は SQLite が `file:local.db`、PostgreSQL が `postgres://postgres:postgres@localhost:5432/app`、MySQL が `mysql://root:root@localhost:3306/app`） |
+| `app/wf.json` | `DATABASE_URL`（既定は SQLite が `file:local.db`、PostgreSQL が `postgres://postgres:postgres@localhost:5432/app`、MySQL が `mysql://root:root@localhost:3306/app?allowPublicKeyRetrieval=true`）。`allowPublicKeyRetrieval=true` は、TLS なしで MySQL 8 以降にログインするための設定で、手元のデータベース専用。本番では外して TLS で接続する。Rust のサーバーには要らない |
 
 - PostgreSQL・MySQL は、先にデータベースを起動しておく。Docker での起動とテスト用の DB はサイトの「データベース」のページ
 - Rust のサーバーなら `wingfold create my-app --rust --db sqlite|postgres|mysql`：SQLx。`crate::db::pool()` を `load`・アクションで使う。マイグレーション（`db/migrations/*.sql`）はバイナリに入り、起動時に当たっていないものだけ当てる。`cargo test` は、SQLite ならメモリ上の DB、PostgreSQL・MySQL なら `TEST_DATABASE_URL` で動く（`--orm` と `--shuttle` は一緒に使えない）

@@ -47,7 +47,7 @@ npm run dev          # applies the migrations first (predev), then starts
 | `app/routes/todos` | a page that uses the database (reads in `load`; adds, completes and removes with actions) |
 | `tests/db.test.ts` | SQLite: each test creates a fresh database file and applies the migrations. PostgreSQL, MySQL: uses `TEST_DATABASE_URL` (a database only for tests; its tables are emptied), skipped without it |
 | `package.json` | Drizzle: `db:generate`, `db:migrate`, `db:studio`, `predev`. Prisma: `db:migrate` (`prisma migrate dev`), `db:deploy`, `db:studio`, `predev`, `postinstall` (`prisma generate`) |
-| `app/wf.json` | `DATABASE_URL` (defaults: `file:local.db` for SQLite, `postgres://postgres:postgres@localhost:5432/app` for PostgreSQL, `mysql://root:root@localhost:3306/app` for MySQL) |
+| `app/wf.json` | `DATABASE_URL` (defaults: `file:local.db` for SQLite, `postgres://postgres:postgres@localhost:5432/app` for PostgreSQL, `mysql://root:root@localhost:3306/app?allowPublicKeyRetrieval=true` for MySQL). `allowPublicKeyRetrieval=true` lets the drivers log in to MySQL 8 or later without TLS: only for a database on your computer. Leave it out in production and connect over TLS. The Rust server does not need it |
 
 - Start PostgreSQL or MySQL first. Docker setups and test databases: the "Databases" page of the site
 - With a Rust server, `wingfold create my-app --rust --db sqlite|postgres|mysql` sets up SQLx. Use `crate::db::pool()` in `load` and actions. Migrations (`db/migrations/*.sql`) are embedded in the binary, and the ones not yet applied run at start. `cargo test` runs on an in-memory database for SQLite, and on `TEST_DATABASE_URL` for PostgreSQL and MySQL (`--orm` and `--shuttle` do not combine with it)
