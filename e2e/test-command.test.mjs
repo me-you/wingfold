@@ -7,10 +7,11 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "..");
 const bin = join(root, "target/debug", process.platform === "win32" ? "wingfold.exe" : "wingfold");
-const kit = JSON.stringify(join(root, "packages/kit/test/index.js"));
+const kit = JSON.stringify(pathToFileURL(join(root, "packages/kit/test/index.js")).href);
 let dir;
 
 function write(files) {

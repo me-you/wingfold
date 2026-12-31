@@ -77,8 +77,8 @@ test("wingfold create --rust --db sqlite: SQLx, migrations at start, cargo test"
 });
 
 // --db postgres / mysql and --orm prisma: the files each combination writes. With
-// WF_TEST_POSTGRES_URL (a PostgreSQL database for this test: its tables stay there), the Drizzle app is also installed,
-// migrated, tested and served, as the SQLite one above.
+// WF_TEST_POSTGRES_URL or WF_TEST_MYSQL_URL (a database for this test: its tables stay there), the Drizzle app is also
+// installed, migrated, tested and served, as the SQLite one above.
 test("wingfold create --db postgres|mysql [--orm prisma]: the files of each combination", () => {
   const base = mkdtempSync(join(tmpdir(), "wf-db-combo-"));
   const cases = [
@@ -117,10 +117,11 @@ test("wingfold create --db postgres|mysql [--orm prisma]: the files of each comb
   assert.match(bad("--rust", "--db", "postgres", "--orm", "prisma").stderr, /--orm is for TypeScript apps/);
 });
 
-test("wingfold create --db postgres (TypeScript): migrate, test, build, serve on WF_TEST_POSTGRES_URL", { skip: !process.env.WF_TEST_POSTGRES_URL && "WF_TEST_POSTGRES_URL is not set", timeout: 900_000 }, async () => {
-  const url = process.env.WF_TEST_POSTGRES_URL;
-  const dir = join(mkdtempSync(join(tmpdir(), "wf-db-pg-")), "app");
-  assert.equal(spawnSync(wf, ["create", dir, "--db", "postgres", "--no-ai"]).status, 0);
+for (const [db, name, port] of [["postgres", "WF_TEST_POSTGRES_URL", "3233"], ["mysql", "WF_TEST_MYSQL_URL", "3219"]]) test(`wingfold create --db ${db} (TypeScript): migrate, test, build, serve on ${name}`, { skip: !process.env[name] && `${name} is not set`, timeout: 900_000 }, async () => {
+  const dir = join(mkdtempSync(join(tmpdir(), `wf-db-${db}-`)), "app");
+  assert.equal(spawnSync(wf, ["create", dir, "--db", db, "--no-ai"]).status, 0);
+  // With the options of the new app's own default (MySQL's allowPublicKeyRetrieval).
+  const url = process.env[name] + new URL(JSON.parse(readFileSync(join(dir, "app/wf.json"), "utf8")).env.DATABASE_URL.default).search;
   const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
   delete pkg.devDependencies["@wingfold/cli"];
   pkg.devDependencies["@wingfold/kit"] = "file:" + join(root, "packages/kit");
@@ -140,19 +141,19 @@ test("wingfold create --db postgres (TypeScript): migrate, test, build, serve on
   assert.match(run("test"), /^ℹ skipped 0$/m, "the database tests ran");
   run("run", "build");
   assert.ok(!existsSync(join(dir, "dist/client/_wf/npm/drizzle-orm")), "the ORM stays on the server");
-  const server = spawn(process.execPath, ["dist/server/node.js"], { cwd: dir, env: { ...penv, PORT: "3233" }, stdio: "ignore" });
+  const server = spawn(process.execPath, ["dist/server/node.js"], { cwd: dir, env: { ...penv, PORT: port }, stdio: "ignore" });
   try {
     let res;
     for (let i = 0; i < 40 && !res; i++) {
       await new Promise((ok) => setTimeout(ok, 250));
-      res = await fetch("http://127.0.0.1:3233/todos", {
+      res = await fetch(`http://127.0.0.1:${port}/todos`, {
         method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded", origin: "http://127.0.0.1:3233" },
-        body: "title=from-pg",
+        headers: { "content-type": "application/x-www-form-urlencoded", origin: `http://127.0.0.1:${port}` },
+        body: `title=from-${db}`,
       }).catch(() => undefined);
     }
     assert.equal(res?.status, 200);
-    assert.match(await (await fetch("http://127.0.0.1:3233/todos")).text(), />from-pg<\/span>/);
+    assert.match(await (await fetch(`http://127.0.0.1:${port}/todos`)).text(), new RegExp(`>from-${db}</span>`));
   } finally {
     server.kill();
   }

@@ -1,7 +1,8 @@
 # On every push and pull request, and before a release (release.yml): formatting and
 # lints, the Rust tests, the checks that generated copies and versions are up to date,
 # the types, the e2e tests (Node; the ones that need a browser run in the runner's
-# Chrome, with the runtime bundled by bun) and the Cloudflare Workers tests.
+# Chrome, with the runtime bundled by bun; new apps with a database on PostgreSQL and MySQL)
+# and the Cloudflare Workers tests. On Windows: `wingfold test`.
 name: ci
 
 on:
@@ -30,6 +31,21 @@ jobs:
 
   test:
     runs-on: ubuntu-22.04
+    services: # e2e/db.test.mjs
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: app
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: app
+        ports: ["3306:3306"]
+        options: --health-cmd "mysqladmin ping -proot" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -65,6 +81,25 @@ jobs:
         env:
           # The runner has Chrome (/usr/bin/google-chrome): its tests must run, not be skipped.
           REQUIRE_CHROME: "1"
+          WF_TEST_POSTGRES_URL: postgres://postgres:postgres@127.0.0.1:5432/app
+          WF_TEST_MYSQL_URL: mysql://root:root@127.0.0.1:3306/app
         run: cd e2e && node --test
       - name: Cloudflare Workers
         run: npm test --prefix e2e/workers
+
+  # `wingfold test` with Kit, without it and with a Rust server.
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cargo build --locked -p wingfold_cli
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund --prefix e2e
+      - run: node --test test-command.test.mjs test-ui.test.mjs test-rust.test.mjs
+        working-directory: e2e
