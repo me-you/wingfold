@@ -765,7 +765,7 @@ function handle(msg: Json): void {
             },
           },
         },
-        serverInfo: { name: "wingfold-lsp", version: "0.3.0" },
+        serverInfo: { name: "wingfold-lsp", version: "0.3.1" },
       });
       return;
     }
